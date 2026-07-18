@@ -357,3 +357,46 @@ body {
     .stats-bar { flex-wrap: wrap; }
     .stat-card { min-width: 120px; }
 }
+
+
+/* ===== Liquid glass (native vibrancy window only) =====
+   The window is transparent with an NSVisualEffectView behind it;
+   these rules let the blurred desktop shine through. In a plain
+   browser (dev mode) html.native never gets set and the app stays
+   solid dark. */
+html { background: var(--bg); }
+html.native, html.native body { background: transparent; }
+
+html.native .sidebar {
+    background: rgba(13, 26, 42, 0.52);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+    border-right-color: rgba(255, 255, 255, 0.06);
+}
+html.native .main { background: rgba(7, 16, 25, 0.40); }
+
+html.native .stat-card,
+html.native .email-detail,
+html.native .triage-box,
+html.native .search-bar input,
+html.native .btn,
+html.native .toast {
+    background: rgba(20, 36, 56, 0.45);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+html.native .reply-form textarea { background: rgba(7, 16, 25, 0.45); }
+html.native .email-row { border-bottom-color: rgba(255, 255, 255, 0.05); }
+html.native .email-row:first-child { border-top-color: rgba(255, 255, 255, 0.05); }
+html.native .email-row:hover,
+html.native .nav-item:hover,
+html.native .btn:hover { background: rgba(255, 255, 255, 0.07); }
+html.native .nav-item.active { background: rgba(106, 182, 255, 0.30); }
+html.native .nav-item .count { background: rgba(255, 255, 255, 0.10); }
+html.native .btn-primary {
+    background: rgba(42, 108, 179, 0.75);
+    border-color: rgba(106, 182, 255, 0.55);
+}
+html.native .btn-primary:hover { background: rgba(106, 182, 255, 0.85); }
+html.native .logo, html.native .nav-section h3 { text-shadow: 0 1px 2px rgba(0,0,0,0.4); }

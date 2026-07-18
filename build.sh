@@ -121,10 +121,14 @@ fi
 
 rm -rf "$DMG_DIR"
 
+# Stable-named copy so the website can link to a permanent URL:
+# https://github.com/markusclaw/darkmail/releases/latest/download/DarkMail.dmg
+cp "$DMG_OUT" "$SCRIPT_DIR/dist/DarkMail.dmg"
+
 echo ""
 echo "=== Done! ==="
 echo "Version: $VERSION"
 echo "DMG: $DMG_OUT"
 echo ""
 echo "To upload to GitHub Releases:"
-echo "  gh release create v$VERSION $DMG_OUT --repo markusclaw/darkmail --title 'DarkMail $VERSION' --notes 'Native macOS email client for AI agents. Ad-hoc signed.'"
+echo "  gh release create v$VERSION $DMG_OUT dist/DarkMail.dmg --repo markusclaw/darkmail --title 'DarkMail $VERSION' --notes 'Native macOS email client for AI agents. Ad-hoc signed.'"

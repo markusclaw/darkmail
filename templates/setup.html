@@ -218,6 +218,28 @@
             vertical-align: middle;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Liquid glass — active only in the native vibrancy window */
+        html.native, html.native body { background: transparent; }
+        html.native .setup-card {
+            background: rgba(13, 26, 42, 0.50);
+            -webkit-backdrop-filter: blur(30px) saturate(170%);
+            backdrop-filter: blur(30px) saturate(170%);
+            border-color: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+        }
+        html.native .form-group input,
+        html.native .form-group select,
+        html.native .bot-level,
+        html.native .btn {
+            background: rgba(7, 16, 25, 0.45);
+            border-color: rgba(255, 255, 255, 0.08);
+        }
+        html.native .btn-primary {
+            background: rgba(42, 108, 179, 0.75);
+            border-color: rgba(106, 182, 255, 0.55);
+        }
+        html.native .btn-primary:hover { background: rgba(106, 182, 255, 0.85); }
     </style>
 </head>
 <body>
@@ -234,6 +256,7 @@
             <div class="step-dot" id="dot-1"></div>
             <div class="step-dot" id="dot-2"></div>
             <div class="step-dot" id="dot-3"></div>
+            <div class="step-dot" id="dot-4"></div>
         </div>
 
         <!-- Step 0: Welcome -->
@@ -254,11 +277,11 @@
             <div class="form-group">
                 <label>Email provider</label>
                 <select id="provider" onchange="updateProviderSettings()">
-                    <option value="titan">Titan Mail</option>
                     <option value="gmail">Gmail</option>
+                    <option value="icloud">iCloud Mail</option>
                     <option value="outlook">Outlook / Hotmail</option>
                     <option value="yahoo">Yahoo Mail</option>
-                    <option value="icloud">iCloud Mail</option>
+                    <option value="titan">Titan Mail</option>
                     <option value="custom">Custom IMAP/SMTP</option>
                 </select>
             </div>
@@ -363,7 +386,22 @@
 
             <div class="btn-row">
                 <button class="btn" onclick="prevStep()">Back</button>
+                <button class="btn" onclick="testOllama()" id="ai-test-btn">Test AI</button>
                 <button class="btn btn-primary" onclick="finishSetup()" id="finish-btn">Launch DarkMail</button>
+            </div>
+            <p style="margin-top:0.75rem; margin-bottom:0; font-size:0.75rem;">No Ollama yet? <a href="#" onclick="finishSetup(); return false;" style="color:var(--accent);">Skip for now</a> — DarkMail works as a regular mail client, and AI triage switches on once Ollama is reachable.</p>
+        </div>
+
+        <!-- Step 4: First sync -->
+        <div class="step" id="step-4">
+            <h2>You&rsquo;re in!</h2>
+            <p id="sync-message">Your account is connected. Fetching your first emails in the background&hellip;</p>
+            <div style="text-align:center; padding: 1rem 0;">
+                <span class="loading-spinner" id="sync-spinner"></span>
+                <span id="sync-count" style="font-size:0.9rem; color:var(--text-muted);">0 emails so far</span>
+            </div>
+            <div class="btn-row">
+                <button class="btn btn-primary" onclick="window.location.href='/'">Open inbox</button>
             </div>
         </div>
     </div>
@@ -476,7 +514,8 @@ async function finishSetup() {
         });
         const data = await resp.json();
         if (data.ok) {
-            window.location.href = '/';
+            nextStep();
+            startSyncWatch();
         } else {
             const result = document.getElementById('ai-test-result');
             result.className = 'test-result error';
@@ -490,7 +529,71 @@ async function finishSetup() {
     }
 }
 
+async function testOllama() {
+    const btn = document.getElementById('ai-test-btn');
+    const result = document.getElementById('ai-test-result');
+    btn.innerHTML = '<span class="loading-spinner"></span>';
+    btn.disabled = true;
+    try {
+        const resp = await fetch('/api/setup/test_ollama', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                host: document.getElementById('ollama-host').value,
+                model: document.getElementById('ollama-model').value
+            })
+        });
+        const data = await resp.json();
+        if (data.ok && !data.warning) {
+            result.className = 'test-result success';
+            result.textContent = 'Ollama is reachable and the model is available.';
+        } else if (data.ok) {
+            result.className = 'test-result success';
+            result.textContent = data.warning;
+        } else {
+            result.className = 'test-result error';
+            result.textContent = 'Could not reach Ollama: ' + data.error;
+        }
+    } catch (e) {
+        result.className = 'test-result error';
+        result.textContent = 'Error: ' + e.message;
+    }
+    btn.textContent = 'Test AI';
+    btn.disabled = false;
+}
+
+let syncTimer = null;
+function startSyncWatch() {
+    const started = Date.now();
+    const countEl = document.getElementById('sync-count');
+    const msgEl = document.getElementById('sync-message');
+    syncTimer = setInterval(async () => {
+        try {
+            const r = await fetch('/api/stats');
+            const d = await r.json();
+            const total = (d.stats && d.stats.total) || 0;
+            countEl.textContent = total + ' emails so far';
+            if (total > 0 && Date.now() - started > 8000) {
+                clearInterval(syncTimer);
+                window.location.href = '/';
+            }
+        } catch (e) {}
+        if (Date.now() - started > 90000) {
+            clearInterval(syncTimer);
+            msgEl.textContent = 'Sync is taking a while — it keeps running in the background. You can open your inbox now.';
+            document.getElementById('sync-spinner').style.display = 'none';
+        }
+    }, 2000);
+}
+
 updateProviderSettings();
+</script>
+<script>
+(function () {
+    function goNative() { document.documentElement.classList.add('native'); }
+    if (window.pywebview) goNative();
+    window.addEventListener('pywebviewready', goNative);
+})();
 </script>
 </body>
 </html>

@@ -103,5 +103,12 @@ function showToast(msg) {
     setTimeout(() => toast.remove(), 3000);
 }
 </script>
+<script>
+(function () {
+    function goNative() { document.documentElement.classList.add('native'); }
+    if (window.pywebview) goNative();
+    window.addEventListener('pywebviewready', goNative);
+})();
+</script>
 </body>
 </html>

@@ -150,6 +150,30 @@ async def setup_test(request: Request):
         return {"ok": False, "error": str(e)}
 
 
+@app.post("/api/setup/test_ollama")
+async def setup_test_ollama(request: Request):
+    """Check that Ollama is reachable and the chosen model is pulled."""
+    data = await request.json()
+    host = (data.get("host") or "http://localhost:11434").rstrip("/")
+    model = data.get("model") or ""
+    try:
+        import aiohttp
+        timeout = aiohttp.ClientTimeout(total=5)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(f"{host}/api/tags") as resp:
+                tags = await resp.json()
+        models = [m.get("name", "") for m in tags.get("models", [])]
+        base = model.split(":")[0]
+        if model and model not in models and base not in [m.split(":")[0] for m in models]:
+            return {"ok": True,
+                    "warning": (f"Ollama is reachable, but '{model}' isn't pulled. "
+                                f"Available: {', '.join(models[:5]) or 'none'}. "
+                                f"Run: ollama pull {model}")}
+        return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 @app.post("/api/setup/complete")
 async def setup_complete(request: Request):
     """Save setup configuration and start DarkMail."""
