@@ -8,3 +8,5 @@ imapclient==3.0.1
 python-dateutil==2.9.0
 beautifulsoup4==4.12.3
 bleach==6.1.0
+pywebview>=5.0,<6
+rumps==0.4.0
