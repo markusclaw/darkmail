@@ -35,6 +35,10 @@ echo ""
 echo "Build complete! DarkMail.app is at: dist/DarkMail.app"
 echo ""
 
+# Scrub pip metadata that embeds absolute build paths (leaks local username).
+# RECORD/direct_url.json are only used by pip for uninstall — safe to remove.
+find dist/DarkMail.app -path "*.dist-info/*" \( -name RECORD -o -name direct_url.json \) -delete 2>/dev/null || true
+
 # Guard: no personal data may ship in the bundle
 if grep -RIl "drkmattr\|markusp\." dist/DarkMail.app 2>/dev/null | grep -q .; then
     echo "ERROR: personal data found inside dist/DarkMail.app — aborting release build:"
