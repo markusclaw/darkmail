@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DarkMail — Setup</title>
+    <style>
+        :root {
+            --bg: #071019;
+            --bg-card: #0d1a2a;
+            --bg-hover: #132238;
+            --text: #edf3fb;
+            --text-muted: #7a8ea3;
+            --text-dim: #4a5e73;
+            --accent: #6ab6ff;
+            --accent-dim: #2a6cb3;
+            --border: #1a2e44;
+            --success: #50fa7b;
+            --danger: #ff5555;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .setup-container {
+            width: 100%;
+            max-width: 520px;
+            padding: 2rem;
+        }
+        .logo {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        .logo h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--accent);
+            letter-spacing: 2px;
+        }
+        .logo .tagline {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-top: 0.5rem;
+        }
+        .logo .subtitle {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            margin-top: 0.25rem;
+        }
+        .setup-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 2rem;
+        }
+        .step-indicator {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .step-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--border);
+            transition: background 0.3s;
+        }
+        .step-dot.active { background: var(--accent); }
+        .step-dot.done { background: var(--success); }
+        .step { display: none; }
+        .step.active { display: block; }
+        .step h2 {
+            font-size: 1.1rem;
+            margin-bottom: 0.5rem;
+        }
+        .step p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 1.5rem;
+            line-height: 1.5;
+        }
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+        .form-group label {
+            display: block;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 0.4rem;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.65rem 0.9rem;
+            color: var(--text);
+            font-size: 0.9rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .form-group input:focus, .form-group select:focus {
+            border-color: var(--accent);
+        }
+        .form-group input::placeholder { color: var(--text-dim); }
+        .form-group select option { background: var(--bg-card); }
+        .form-group .hint {
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            margin-top: 0.3rem;
+        }
+        .btn-row {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: 1.5rem;
+        }
+        .btn {
+            padding: 0.6rem 1.25rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.15s;
+        }
+        .btn:hover { background: var(--bg-hover); }
+        .btn-primary {
+            background: var(--accent-dim);
+            border-color: var(--accent);
+            color: white;
+            flex: 1;
+        }
+        .btn-primary:hover { background: var(--accent); }
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .test-result {
+            margin-top: 1rem;
+            padding: 0.75rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            display: none;
+        }
+        .test-result.success {
+            display: block;
+            background: rgba(80,250,123,0.1);
+            border: 1px solid rgba(80,250,123,0.3);
+            color: var(--success);
+        }
+        .test-result.error {
+            display: block;
+            background: rgba(255,85,85,0.1);
+            border: 1px solid rgba(255,85,85,0.3);
+            color: var(--danger);
+        }
+        .bot-levels {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .bot-level {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .bot-level:hover { border-color: var(--accent-dim); background: var(--bg-hover); }
+        .bot-level.selected { border-color: var(--accent); background: rgba(106,182,255,0.05); }
+        .bot-level input[type="radio"] { display: none; }
+        .bot-level .radio-dot {
+            width: 18px; height: 18px;
+            border-radius: 50%;
+            border: 2px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .bot-level.selected .radio-dot {
+            border-color: var(--accent);
+        }
+        .bot-level.selected .radio-dot::after {
+            content: '';
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+        }
+        .bot-level-info h4 {
+            font-size: 0.85rem;
+            margin-bottom: 0.15rem;
+        }
+        .bot-level-info p {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            margin: 0;
+        }
+        .loading-spinner {
+            display: inline-block;
+            width: 16px; height: 16px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 0.5rem;
+            vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+<div class="setup-container">
+    <div class="logo">
+        <h1>DARKMAIL</h1>
+        <div class="tagline">Email for humans and their bots</div>
+        <div class="subtitle">Local-first. AI-powered. You own the stack.</div>
+    </div>
+
+    <div class="setup-card">
+        <div class="step-indicator">
+            <div class="step-dot active" id="dot-0"></div>
+            <div class="step-dot" id="dot-1"></div>
+            <div class="step-dot" id="dot-2"></div>
+            <div class="step-dot" id="dot-3"></div>
+        </div>
+
+        <!-- Step 0: Welcome -->
+        <div class="step active" id="step-0">
+            <h2>Welcome to DarkMail</h2>
+            <p>DarkMail is a local email client built for humans who want their AI to take real ownership of their inbox. Your bot reads, triages, and manages your email — you decide how much control to hand over.</p>
+            <p>Everything runs on your machine. No cloud. No third parties. You own the entire stack.</p>
+            <div class="btn-row">
+                <button class="btn btn-primary" onclick="nextStep()">Get started</button>
+            </div>
+        </div>
+
+        <!-- Step 1: Email account -->
+        <div class="step" id="step-1">
+            <h2>Connect your email</h2>
+            <p>Add your first email account. You can add more later.</p>
+
+            <div class="form-group">
+                <label>Email provider</label>
+                <select id="provider" onchange="updateProviderSettings()">
+                    <option value="titan">Titan Mail</option>
+                    <option value="gmail">Gmail</option>
+                    <option value="outlook">Outlook / Hotmail</option>
+                    <option value="yahoo">Yahoo Mail</option>
+                    <option value="icloud">iCloud Mail</option>
+                    <option value="custom">Custom IMAP/SMTP</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Email address</label>
+                <input type="email" id="email" placeholder="you@example.com">
+            </div>
+
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="password" placeholder="Your email password">
+                <div class="hint" id="password-hint">For Gmail, use an App Password (not your regular password)</div>
+            </div>
+
+            <div id="custom-server" style="display:none;">
+                <div class="form-group">
+                    <label>IMAP server</label>
+                    <input type="text" id="imap-host" placeholder="imap.example.com">
+                </div>
+                <div class="form-group">
+                    <label>SMTP server</label>
+                    <input type="text" id="smtp-host" placeholder="smtp.example.com">
+                </div>
+            </div>
+
+            <div id="test-result" class="test-result"></div>
+
+            <div class="btn-row">
+                <button class="btn" onclick="prevStep()">Back</button>
+                <button class="btn btn-primary" onclick="testConnection()" id="test-btn">Test connection</button>
+            </div>
+        </div>
+
+        <!-- Step 2: Bot control level -->
+        <div class="step" id="step-2">
+            <h2>How much control for your bot?</h2>
+            <p>Choose how aggressively DarkMail's AI manages your inbox. You can change this anytime.</p>
+
+            <div class="bot-levels">
+                <label class="bot-level" onclick="selectLevel('observer')">
+                    <input type="radio" name="level" value="observer">
+                    <div class="radio-dot"></div>
+                    <div class="bot-level-info">
+                        <h4>Observer</h4>
+                        <p>AI reads and summarizes emails. No actions taken. You do everything.</p>
+                    </div>
+                </label>
+
+                <label class="bot-level selected" onclick="selectLevel('assistant')">
+                    <input type="radio" name="level" value="assistant" checked>
+                    <div class="radio-dot"></div>
+                    <div class="bot-level-info">
+                        <h4>Assistant</h4>
+                        <p>AI triages, scores importance, auto-trashes obvious spam. You handle the rest.</p>
+                    </div>
+                </label>
+
+                <label class="bot-level" onclick="selectLevel('copilot')">
+                    <input type="radio" name="level" value="copilot">
+                    <div class="radio-dot"></div>
+                    <div class="bot-level-info">
+                        <h4>Co-pilot</h4>
+                        <p>AI drafts replies, files emails into folders, flags deadlines. You approve before sending.</p>
+                    </div>
+                </label>
+
+                <label class="bot-level" onclick="selectLevel('autopilot')">
+                    <input type="radio" name="level" value="autopilot">
+                    <div class="radio-dot"></div>
+                    <div class="bot-level-info">
+                        <h4>Autopilot</h4>
+                        <p>AI handles routine emails autonomously. Only escalates what truly needs you.</p>
+                    </div>
+                </label>
+            </div>
+
+            <div class="btn-row">
+                <button class="btn" onclick="prevStep()">Back</button>
+                <button class="btn btn-primary" onclick="nextStep()">Continue</button>
+            </div>
+        </div>
+
+        <!-- Step 3: AI backend -->
+        <div class="step" id="step-3">
+            <h2>Connect your AI</h2>
+            <p>DarkMail uses a local LLM to analyze your email. Point it to your Ollama instance.</p>
+
+            <div class="form-group">
+                <label>Ollama host</label>
+                <input type="text" id="ollama-host" placeholder="http://localhost:11434" value="http://localhost:11434">
+                <div class="hint">If Ollama runs on another machine, use its IP (e.g., http://10.0.0.2:11434)</div>
+            </div>
+
+            <div class="form-group">
+                <label>Model</label>
+                <input type="text" id="ollama-model" placeholder="qwen2.5:14b-instruct-q4_K_M" value="qwen2.5:14b-instruct-q4_K_M">
+                <div class="hint">Any Ollama model works. Larger models give better triage accuracy.</div>
+            </div>
+
+            <div id="ai-test-result" class="test-result"></div>
+
+            <div class="btn-row">
+                <button class="btn" onclick="prevStep()">Back</button>
+                <button class="btn btn-primary" onclick="finishSetup()" id="finish-btn">Launch DarkMail</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentStep = 0;
+const providers = {
+    titan: { imap: 'imap.titan.email', smtp: 'smtp.titan.email', hint: '' },
+    gmail: { imap: 'imap.gmail.com', smtp: 'smtp.gmail.com', hint: 'Use an App Password from myaccount.google.com/apppasswords' },
+    outlook: { imap: 'outlook.office365.com', smtp: 'smtp.office365.com', hint: '' },
+    yahoo: { imap: 'imap.mail.yahoo.com', smtp: 'smtp.mail.yahoo.com', hint: 'Use an App Password from Yahoo account security' },
+    icloud: { imap: 'imap.mail.me.com', smtp: 'smtp.mail.me.com', hint: 'Use an app-specific password from appleid.apple.com' },
+    custom: { imap: '', smtp: '', hint: '' }
+};
+
+function nextStep() {
+    document.getElementById(`step-${currentStep}`).classList.remove('active');
+    document.getElementById(`dot-${currentStep}`).classList.remove('active');
+    document.getElementById(`dot-${currentStep}`).classList.add('done');
+    currentStep++;
+    document.getElementById(`step-${currentStep}`).classList.add('active');
+    document.getElementById(`dot-${currentStep}`).classList.add('active');
+}
+
+function prevStep() {
+    document.getElementById(`step-${currentStep}`).classList.remove('active');
+    document.getElementById(`dot-${currentStep}`).classList.remove('active');
+    currentStep--;
+    document.getElementById(`step-${currentStep}`).classList.add('active');
+    document.getElementById(`dot-${currentStep}`).classList.add('active');
+    document.getElementById(`dot-${currentStep}`).classList.remove('done');
+}
+
+function updateProviderSettings() {
+    const provider = document.getElementById('provider').value;
+    const custom = document.getElementById('custom-server');
+    const hint = document.getElementById('password-hint');
+    custom.style.display = provider === 'custom' ? 'block' : 'none';
+    hint.textContent = providers[provider].hint || '';
+    hint.style.display = providers[provider].hint ? 'block' : 'none';
+}
+
+function selectLevel(level) {
+    document.querySelectorAll('.bot-level').forEach(el => el.classList.remove('selected'));
+    event.currentTarget.classList.add('selected');
+    event.currentTarget.querySelector('input').checked = true;
+}
+
+async function testConnection() {
+    const btn = document.getElementById('test-btn');
+    const result = document.getElementById('test-result');
+    btn.innerHTML = '<span class="loading-spinner"></span>Testing...';
+    btn.disabled = true;
+
+    const provider = document.getElementById('provider').value;
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+
+    try {
+        const resp = await fetch('/api/setup/test', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                provider, email, password,
+                imap_host: providers[provider]?.imap || document.getElementById('imap-host')?.value,
+                smtp_host: providers[provider]?.smtp || document.getElementById('smtp-host')?.value
+            })
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            result.className = 'test-result success';
+            result.textContent = `Connected! Found ${data.message_count} messages.`;
+            btn.textContent = 'Continue';
+            btn.onclick = nextStep;
+        } else {
+            result.className = 'test-result error';
+            result.textContent = `Connection failed: ${data.error}`;
+        }
+    } catch (e) {
+        result.className = 'test-result error';
+        result.textContent = `Error: ${e.message}`;
+    }
+    btn.disabled = false;
+    if (btn.textContent !== 'Continue') btn.textContent = 'Test connection';
+}
+
+async function finishSetup() {
+    const btn = document.getElementById('finish-btn');
+    btn.innerHTML = '<span class="loading-spinner"></span>Setting up...';
+    btn.disabled = true;
+
+    const provider = document.getElementById('provider').value;
+    const level = document.querySelector('input[name="level"]:checked').value;
+
+    try {
+        const resp = await fetch('/api/setup/complete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                provider,
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value,
+                imap_host: providers[provider]?.imap || document.getElementById('imap-host')?.value,
+                smtp_host: providers[provider]?.smtp || document.getElementById('smtp-host')?.value,
+                ollama_host: document.getElementById('ollama-host').value,
+                ollama_model: document.getElementById('ollama-model').value,
+                bot_level: level
+            })
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            window.location.href = '/';
+        } else {
+            const result = document.getElementById('ai-test-result');
+            result.className = 'test-result error';
+            result.textContent = `Setup failed: ${data.error}`;
+            btn.textContent = 'Launch DarkMail';
+            btn.disabled = false;
+        }
+    } catch (e) {
+        btn.textContent = 'Launch DarkMail';
+        btn.disabled = false;
+    }
+}
+
+updateProviderSettings();
+</script>
+</body>
+</html>

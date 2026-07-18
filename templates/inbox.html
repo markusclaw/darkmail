@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="stats-bar">
+    <div class="stat-card">
+        <div class="label">Total emails</div>
+        <div class="value">{{ stats.total or 0 }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">Important</div>
+        <div class="value" style="color: var(--important);">{{ stats.important or 0 }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">Auto-trashed</div>
+        <div class="value" style="color: var(--text-dim);">{{ stats.trashed or 0 }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">Pending triage</div>
+        <div class="value" style="color: var(--accent);">{{ stats.untriaged or 0 }}</div>
+    </div>
+</div>
+
+<form class="search-bar" method="get" action="/">
+    <input type="text" name="search" placeholder="Search emails..." value="{{ search }}">
+    {% if current_account %}<input type="hidden" name="account" value="{{ current_account }}">{% endif %}
+    {% if current_category %}<input type="hidden" name="category" value="{{ current_category }}">{% endif %}
+    <button class="btn" type="submit">Search</button>
+    {% if search or current_category %}
+    <a href="/" class="btn">Clear</a>
+    {% endif %}
+</form>
+
+{% if current_category %}
+<div style="margin-bottom: 1rem;">
+    <span style="font-size: 0.85rem; color: var(--text-muted);">
+        Filtered by: <strong style="color: var(--text);">{{ current_category | title }}</strong>
+    </span>
+</div>
+{% endif %}
+
+<div class="email-list">
+    {% if emails %}
+        {% for em in emails %}
+        <a href="/email/{{ em.id }}" class="email-row">
+            <div>
+                {% set score = em.importance_score or 5 %}
+                {% if score >= 8 %}
+                <span class="importance-badge importance-high">{{ "%.0f"|format(score) }}</span>
+                {% elif score >= 6 %}
+                <span class="importance-badge importance-medium">{{ "%.0f"|format(score) }}</span>
+                {% elif score >= 4 %}
+                <span class="importance-badge importance-normal">{{ "%.0f"|format(score) }}</span>
+                {% else %}
+                <span class="importance-badge importance-low">{{ "%.0f"|format(score) }}</span>
+                {% endif %}
+            </div>
+            <div class="email-from" title="{{ em.from_addr }}">
+                {{ em.from_name or em.from_addr or 'Unknown' }}
+            </div>
+            <div class="email-subject">
+                <span class="subject">{{ em.subject or '(no subject)' }}</span>
+                {% if em.summary %}
+                <span class="summary">{{ em.summary }}</span>
+                {% endif %}
+            </div>
+            <div>
+                {% if em.category %}
+                <span class="category-tag cat-{{ em.category }}">{{ em.category }}</span>
+                {% endif %}
+            </div>
+            <div class="email-date">
+                {% if em.date %}
+                {{ em.date[:10] }}
+                {% endif %}
+            </div>
+        </a>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <h3>No emails found</h3>
+            <p>{% if search %}Try a different search{% else %}Click "Sync now" to fetch emails{% endif %}</p>
+        </div>
+    {% endif %}
+</div>
+
+{% if emails %}
+<div class="pagination">
+    {% if page > 1 %}
+    <a href="/?page={{ page - 1 }}{% if current_account %}&account={{ current_account }}{% endif %}{% if current_category %}&category={{ current_category }}{% endif %}{% if search %}&search={{ search }}{% endif %}" class="btn btn-sm">Previous</a>
+    {% endif %}
+    <span style="font-size: 0.85rem; color: var(--text-muted); padding: 0.3rem 0.5rem;">Page {{ page }}</span>
+    {% if has_more %}
+    <a href="/?page={{ page + 1 }}{% if current_account %}&account={{ current_account }}{% endif %}{% if current_category %}&category={{ current_category }}{% endif %}{% if search %}&search={{ search }}{% endif %}" class="btn btn-sm">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

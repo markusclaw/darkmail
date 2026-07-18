@@ -1,0 +1,40 @@
+# Secrets & personal config — never commit
+*.plist
+config.json
+credentials/
+*.log
+.env
+.env.local
+*.key
+*.pem
+.setup_complete
+
+# Runtime data
+data/
+
+# Build artifacts
+dist/
+build/
+dmg-staging/
+*.pyc
+__pycache__/
+*.egg-info/
+
+# Local-only folders (backups, stale copies)
+_backup-pre-audit/
+_to_delete/
+markus-mail/
+
+# Local-only scripts
+setup.sh
+repo-cleanup.sh
+
+# OS
+.DS_Store
+.AppleDouble
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h2 style="font-size: 1.1rem; margin-bottom: 1rem; color: var(--text-muted);">Auto-trashed emails</h2>
+<p style="font-size: 0.85rem; color: var(--text-dim); margin-bottom: 1.5rem;">
+    These emails were scored below the trash threshold by the AI. Restore any that were misclassified.
+</p>
+
+<div class="email-list">
+    {% if emails %}
+        {% for em in emails %}
+        <div class="email-row" style="cursor: default;">
+            <div>
+                {% set score = em.importance_score or 1 %}
+                <span class="importance-badge importance-low">{{ "%.0f"|format(score) }}</span>
+            </div>
+            <div class="email-from" title="{{ em.from_addr }}">
+                {{ em.from_name or em.from_addr or 'Unknown' }}
+            </div>
+            <div class="email-subject">
+                <span class="subject">{{ em.subject or '(no subject)' }}</span>
+                {% if em.summary %}
+                <span class="summary">{{ em.summary }}</span>
+                {% endif %}
+            </div>
+            <div>
+                {% if em.category %}
+                <span class="category-tag cat-{{ em.category }}">{{ em.category }}</span>
+                {% endif %}
+            </div>
+            <div style="text-align: right;">
+                <button class="btn btn-sm" onclick="untrashEmail({{ em.id }}, this)">Restore</button>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <h3>Trash is empty</h3>
+            <p>No auto-trashed emails</p>
+        </div>
+    {% endif %}
+</div>
+
+{% endblock %}

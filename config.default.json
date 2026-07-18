@@ -1,0 +1,22 @@
+{
+  "accounts": [],
+  "ollama": {
+    "host": "http://localhost:11434",
+    "model": "qwen2.5:14b-instruct-q4_K_M",
+    "timeout": 120
+  },
+  "storage": {
+    "data_dir": "~/Library/Application Support/DarkMail",
+    "db_path": "~/Library/Application Support/DarkMail/mail.db",
+    "attachments_dir": "~/Library/Application Support/DarkMail/attachments"
+  },
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8025
+  },
+  "triage": {
+    "auto_trash_threshold": 2,
+    "important_threshold": 7,
+    "categories": ["urgent", "actionable", "fyi", "newsletter", "spam", "receipt", "notification"]
+  }
+}

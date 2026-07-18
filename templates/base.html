@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DarkMail</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+    <nav class="sidebar">
+        <div class="logo">
+            <h1>DARKMAIL</h1>
+            <div class="subtitle">Local Email System</div>
+        </div>
+
+        <div class="nav-section">
+            <h3>Mailbox</h3>
+            <a href="/" class="nav-item {% if not current_category and not request.url.path.startswith('/trash') %}active{% endif %}">
+                <span>Inbox</span>
+                {% if stats and stats.total %}<span class="count">{{ stats.total - (stats.trashed or 0) }}</span>{% endif %}
+            </a>
+            <a href="/trash" class="nav-item {% if request.url.path.startswith('/trash') %}active{% endif %}">
+                <span>Auto-trashed</span>
+                {% if stats and stats.trashed %}<span class="count">{{ stats.trashed }}</span>{% endif %}
+            </a>
+        </div>
+
+        {% if categories %}
+        <div class="nav-section">
+            <h3>Categories</h3>
+            {% for cat, count in categories.items() %}
+            <a href="/?category={{ cat }}" class="nav-item {% if current_category == cat %}active{% endif %}">
+                <span>{{ cat | title }}</span>
+                <span class="count">{{ count }}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if accounts and accounts|length > 1 %}
+        <div class="nav-section">
+            <h3>Accounts</h3>
+            <a href="/" class="nav-item {% if not current_account %}active{% endif %}">
+                <span>All accounts</span>
+            </a>
+            {% for acc in accounts %}
+            <a href="/?account={{ acc.id }}" class="nav-item {% if current_account == acc.id %}active{% endif %}">
+                <span>{{ acc.name }}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="nav-section" style="margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--border);">
+            <button class="btn btn-sm" onclick="syncNow()" id="sync-btn">Sync now</button>
+        </div>
+    </nav>
+
+    <div class="main">
+        {% block content %}{% endblock %}
+    </div>
+</div>
+
+<script>
+async function syncNow() {
+    const btn = document.getElementById('sync-btn');
+    btn.textContent = 'Syncing...';
+    btn.disabled = true;
+    try {
+        const resp = await fetch('/api/sync', { method: 'POST' });
+        const data = await resp.json();
+        showToast(`Fetched ${data.fetched} new, triaged ${data.triaged}`);
+        if (data.fetched > 0) setTimeout(() => location.reload(), 1000);
+    } catch (e) {
+        showToast('Sync failed: ' + e.message);
+    }
+    btn.textContent = 'Sync now';
+    btn.disabled = false;
+}
+
+async function trashEmail(id, btn) {
+    btn.textContent = '...';
+    await fetch(`/api/trash/${id}`, { method: 'POST' });
+    const row = btn.closest('.email-row');
+    if (row) row.style.display = 'none';
+    showToast('Moved to trash');
+}
+
+async function untrashEmail(id, btn) {
+    btn.textContent = '...';
+    await fetch(`/api/untrash/${id}`, { method: 'POST' });
+    const row = btn.closest('.email-row');
+    if (row) row.style.display = 'none';
+    showToast('Restored to inbox');
+}
+
+function showToast(msg) {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = msg;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+</script>
+</body>
+</html>

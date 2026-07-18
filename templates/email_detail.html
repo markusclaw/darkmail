@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div style="margin-bottom: 1rem;">
+    <a href="/" class="btn btn-sm">Back to inbox</a>
+</div>
+
+<div class="email-detail">
+    <div class="email-header">
+        <div style="display: flex; align-items: start; gap: 1rem; justify-content: space-between;">
+            <h2>{{ email.subject or '(no subject)' }}</h2>
+            {% if email.importance_score %}
+            <div>
+                {% set score = email.importance_score %}
+                {% if score >= 8 %}
+                <span class="importance-badge importance-high" style="font-size: 1rem; width: 44px; height: 30px;">{{ "%.0f"|format(score) }}</span>
+                {% elif score >= 6 %}
+                <span class="importance-badge importance-medium" style="font-size: 1rem; width: 44px; height: 30px;">{{ "%.0f"|format(score) }}</span>
+                {% elif score >= 4 %}
+                <span class="importance-badge importance-normal" style="font-size: 1rem; width: 44px; height: 30px;">{{ "%.0f"|format(score) }}</span>
+                {% else %}
+                <span class="importance-badge importance-low" style="font-size: 1rem; width: 44px; height: 30px;">{{ "%.0f"|format(score) }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        <div class="email-meta">
+            <div><strong>From:</strong> {{ email.from_name }} &lt;{{ email.from_addr }}&gt;</div>
+            <div><strong>To:</strong> {{ email.to_addr }}</div>
+            <div><strong>Date:</strong> {{ email.date }}</div>
+            {% if email.category %}
+            <div style="margin-top: 0.25rem;">
+                <span class="category-tag cat-{{ email.category }}">{{ email.category }}</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if email.summary %}
+    <div class="triage-box">
+        <h4>AI Summary</h4>
+        <p style="font-size: 0.9rem;">{{ email.summary }}</p>
+        {% if email.suggested_action %}
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem;">
+            Suggested: <strong style="color: var(--accent);">{{ email.suggested_action }}</strong>
+        </p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="email-body" style="margin-top: 1rem;">
+        {{ email.body_text or '(no text content)' }}
+    </div>
+
+    {% if email.attachments %}
+    <div style="margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+        <h4 style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); margin-bottom: 0.5rem;">
+            Attachments ({{ email.attachments|length }})
+        </h4>
+        {% for att in email.attachments %}
+        <div style="font-size: 0.85rem; padding: 0.3rem 0; color: var(--text-muted);">
+            {{ att.filename }} ({{ (att.size_bytes / 1024) | round(1) }} KB)
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if email.labels %}
+    <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        {% for label in email.labels %}
+        <span style="font-size: 0.75rem; padding: 0.2rem 0.6rem; background: var(--accent-dim); color: var(--accent); border-radius: 4px;">
+            {{ label }}
+        </span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="actions-bar">
+        {% if email.auto_trashed %}
+        <button class="btn btn-sm" onclick="untrashEmail({{ email.id }}, this)">Restore to inbox</button>
+        {% else %}
+        <button class="btn btn-sm btn-danger" onclick="trashThis({{ email.id }})">Trash</button>
+        {% endif %}
+        <button class="btn btn-sm" onclick="retriageThis({{ email.id }})">Re-triage</button>
+    </div>
+
+    <div class="reply-form">
+        <h4 style="font-size: 0.85rem; margin-bottom: 0.5rem; color: var(--text-muted);">Reply</h4>
+        <textarea id="reply-body" placeholder="Type your reply..."></textarea>
+        <button class="btn btn-primary" onclick="sendReply()">Send reply</button>
+    </div>
+</div>
+
+<script>
+async function trashThis(id) {
+    await fetch(`/api/trash/${id}`, { method: 'POST' });
+    showToast('Trashed');
+    setTimeout(() => window.location.href = '/', 500);
+}
+
+async function retriageThis(id) {
+    showToast('Re-triaging...');
+    const resp = await fetch(`/api/retriage/${id}`, { method: 'POST' });
+    const data = await resp.json();
+    if (data.ok) {
+        showToast(`Re-triaged: ${data.triage.category} (${data.triage.importance_score})`);
+        setTimeout(() => location.reload(), 1000);
+    }
+}
+
+async function sendReply() {
+    const body = document.getElementById('reply-body').value.trim();
+    if (!body) { showToast('Write something first'); return; }
+
+    const formData = new FormData();
+    formData.append('account_id', '{{ email.account_id }}');
+    formData.append('to', '{{ email.from_addr }}');
+    formData.append('subject', 'Re: {{ email.subject | replace("'", "\\'") }}');
+    formData.append('body', body);
+    {% if email.message_id %}
+    formData.append('reply_to', '{{ email.message_id }}');
+    {% endif %}
+
+    try {
+        const resp = await fetch('/api/send', { method: 'POST', body: formData });
+        if (resp.ok) {
+            showToast('Reply sent!');
+            document.getElementById('reply-body').value = '';
+        } else {
+            showToast('Send failed');
+        }
+    } catch (e) {
+        showToast('Send error: ' + e.message);
+    }
+}
+</script>
+
+{% endblock %}
