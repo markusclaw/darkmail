@@ -1,0 +1,36 @@
+  <!-- Compose modal -->
+  <div class="modal-backdrop" id="compose-backdrop">
+    <div class="compose-modal" onclick="event.stopPropagation()">
+      <div class="chd">
+        <span class="t">New message</span>
+        <button class="x" onclick="closeCompose()">×</button>
+      </div>
+      <div class="cbody">
+        {% if accounts and accounts|length > 1 %}
+        <div class="crow">
+          <label>From</label>
+          <select id="c-from">
+            {% for ac in accounts %}<option value="{{ ac.id }}">{{ ac.email }}</option>{% endfor %}
+          </select>
+        </div>
+        {% else %}
+        <input type="hidden" id="c-from" value="{{ accounts[0].id if accounts else '' }}">
+        {% endif %}
+        <div class="crow"><label>To</label><input id="c-to" type="text" placeholder="recipient@example.com"><span class="ccbcc-toggle" onclick="showCcBcc()">Cc/Bcc</span></div>
+        <div class="crow ccbcc" id="row-cc" style="display:none"><label>Cc</label><input id="c-cc" type="text" placeholder="cc@example.com"></div>
+        <div class="crow ccbcc" id="row-bcc" style="display:none"><label>Bcc</label><input id="c-bcc" type="text" placeholder="bcc@example.com"></div>
+        <div class="crow"><label>Subject</label><input id="c-subject" placeholder="Subject"></div>
+        <textarea class="cbodytext" id="c-body" placeholder="Write your message… or jot a rough note and hit ✦ Draft with AI to expand it"></textarea>
+        <div id="c-attach-list" class="attach-list"></div>
+      </div>
+      <div class="cfoot">
+        <input type="file" id="c-files" multiple style="display:none" onchange="onFilesPicked()">
+        <button class="ai" onclick="document.getElementById('c-files').click()" title="Attach files">📎</button>
+        <button class="send" id="c-send" onclick="sendCompose()">Send</button>
+        <button class="ai" onclick="aiCompose()">✦ Draft with AI</button>
+        <button class="ai" onclick="saveDraft()">Save draft</button>
+        <span class="spacer"></span>
+        <button class="cancel" onclick="closeCompose()">Cancel</button>
+      </div>
+    </div>
+  </div>

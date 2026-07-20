@@ -5,6 +5,10 @@ import logging
 import aiohttp
 import asyncio
 from database import MailDB
+try:
+    import notifications as _notify
+except Exception:
+    _notify = None
 
 logger = logging.getLogger("markus-mail.triager")
 
@@ -72,19 +76,19 @@ class EmailTriager:
                     timeout=aiohttp.ClientTimeout(total=self.timeout)
                 ) as resp:
                     if resp.status != 200:
-                        logger.error(f"Ollama returned {resp.status}")
-                        return self._default_triage()
+                        logger.error(f"Ollama returned {resp.status} — using offline heuristic")
+                        return self._heuristic_triage(email_data)
 
                     result = await resp.json()
                     response_text = result.get("response", "")
                     return self._parse_response(response_text)
 
         except aiohttp.ClientError as e:
-            logger.error(f"Ollama connection failed: {e}")
-            return self._default_triage()
+            logger.warning(f"Ollama unreachable ({e}) — using offline heuristic")
+            return self._heuristic_triage(email_data)
         except asyncio.TimeoutError:
-            logger.error("Ollama triage timed out")
-            return self._default_triage()
+            logger.warning("Ollama timed out — using offline heuristic")
+            return self._heuristic_triage(email_data)
 
     def _parse_response(self, text: str) -> dict:
         text = text.strip()
@@ -111,11 +115,91 @@ class EmailTriager:
             "importance_score": 5.0,
             "category": "fyi",
             "summary": "Could not analyze — LLM unavailable",
-            "suggested_action": "read"
+            "suggested_action": "read",
         }
 
-    async def triage_batch(self, emails: list) -> int:
-        triaged = 0
+    # --- Offline fallback: header/heuristic triage when the LLM is unreachable ---
+
+    NOREPLY_HINTS = ("noreply", "no-reply", "no_reply", "donotreply", "do-not-reply",
+                     "notifications", "notification", "mailer-daemon", "postmaster",
+                     "bounce", "updates", "newsletter", "news@", "info@", "hello@",
+                     "team@", "support@", "mailer", "automated", "notify")
+    SOCIAL_DOMAINS = ("instagram.com", "facebook.com", "facebookmail.com", "linkedin.com",
+                      "twitter.com", "x.com", "tiktok.com", "reddit.com", "pinterest.com",
+                      "youtube.com", "snapchat.com", "discord.com", "medium.com",
+                      "substack.com", "quora.com")
+    RECEIPT_WORDS = ("receipt", "invoice", "order", "payment", "payout", "billed",
+                     "your bill", "subscription", "renewal", "transaction", "refund",
+                     "confirmation number", "has shipped", "shipped", "delivery")
+    URGENT_WORDS = ("urgent", "asap", "immediately", "action required", "action needed",
+                    "past due", "overdue", "final notice", "suspended", "verify your",
+                    "reply needed", "response needed", "deadline", "expires today")
+
+    def _heuristic_triage(self, email_data: dict) -> dict:
+        """Rule-based triage using headers + sender + subject. Used when the LLM
+        is offline so mail is still bucketed sensibly instead of a flat 5.0."""
+        headers = (email_data.get("raw_headers") or "").lower()
+        from_addr = (email_data.get("from_addr") or "").lower()
+        from_name = (email_data.get("from_name") or "")
+        subject = (email_data.get("subject") or "")
+        subj_l = subject.lower()
+        to_addr = (email_data.get("to_addr") or "").lower()
+
+        is_bulk = ("list-unsubscribe" in headers
+                   or "precedence: bulk" in headers
+                   or "precedence: list" in headers
+                   or "auto-submitted" in headers
+                   or "'precedence', 'bulk'" in headers)
+        is_noreply = any(h in from_addr for h in self.NOREPLY_HINTS)
+        is_social = any(d in from_addr for d in self.SOCIAL_DOMAINS)
+        is_receipt = any(w in subj_l for w in self.RECEIPT_WORDS)
+        is_urgent_word = any(w in subj_l for w in self.URGENT_WORDS)
+        # "human-looking": has a real display name, not bulk, not noreply
+        looks_human = (bool(from_name) and " " in from_name.strip()
+                       and not is_bulk and not is_noreply and not is_social)
+
+        note = "auto-sorted (offline heuristic; no AI summary yet)"
+
+        if is_receipt and (is_bulk or is_noreply or is_social or True):
+            score, cat = 5.0, "receipt"
+            summary = f"Receipt/transaction: {subject[:80]}. {note}"
+            action = "read"
+        elif is_social:
+            score, cat = 3.0, "notification"
+            summary = f"Social notification from {from_name or from_addr}. {note}"
+            action = "archive"
+        elif is_bulk:
+            score, cat = 3.5, "newsletter"
+            summary = f"Newsletter/marketing: {subject[:80]}. {note}"
+            action = "read"
+        elif is_noreply:
+            score, cat = 4.0, "notification"
+            summary = f"Automated notification from {from_addr}. {note}"
+            action = "read"
+        elif looks_human:
+            score, cat = 7.5, "actionable"
+            summary = f"Direct message from {from_name}. {note}"
+            action = "reply"
+        else:
+            score, cat = 5.0, "fyi"
+            summary = f"{subject[:80] or 'Email'}. {note}"
+            action = "read"
+
+        if is_urgent_word:
+            score = min(9.0, score + 2.0)
+            if cat in ("fyi", "notification"):
+                cat = "actionable"
+
+        return {
+            "importance_score": round(score, 1),
+            "category": cat,
+            "summary": summary[:500],
+            "suggested_action": action,
+            "_source": "heuristic",
+        }
+
+    async def triage_batch(self, emails: list) -> list:
+        processed = []
         for em in emails:
             logger.info(f"Triaging: {em.get('subject', '?')[:50]}...")
             result = await self.triage_email(em)
@@ -128,19 +212,82 @@ class EmailTriager:
                 summary=result["summary"],
                 suggested_action=result["suggested_action"],
                 auto_trashed=auto_trashed,
-                model_used=self.model
+                model_used=result.get("_source", self.model)
             )
 
             action = "AUTO-TRASHED" if auto_trashed else f"score={result['importance_score']}"
             logger.info(f"  -> {result['category']} | {action} | {result['summary'][:60]}")
-            triaged += 1
+            processed.append({
+                "sender": em.get("from_name") or em.get("from_addr") or "Unknown",
+                "subject": em.get("subject") or "(no subject)",
+                "category": result["category"],
+                "score": result["importance_score"],
+                "auto_trashed": auto_trashed,
+            })
+        return processed
 
-        return triaged
+    def _emit_notifications(self, processed):
+        """Post subtle notifications for a batch of NEWLY-arrived emails."""
+        if not _notify or not processed:
+            return
+        needs = [p for p in processed if p["score"] >= 7 and not p["auto_trashed"]]
+        trashed = [p for p in processed if p["auto_trashed"]]
+        n = len(processed)
+
+        # Big bulk (first import / large sync): one summary line, not a flood
+        if n > 12:
+            bits = [f"{n} new"]
+            if needs:
+                bits.append(f"{len(needs)} need you")
+            if trashed:
+                bits.append(f"{len(trashed)} auto-cleaned")
+            _notify.notify("DarkMail synced", "", " · ".join(bits))
+            return
+
+        # Incremental: individual, subtle
+        for p in needs:
+            _notify.notify("New message", p["sender"], p["subject"][:120])
+        if len(trashed) == 1:
+            p = trashed[0]
+            _notify.notify("Auto-trashed", p["category"], p["sender"])
+        elif len(trashed) > 1:
+            _notify.notify("Cleaned inbox", "", f"Auto-trashed {len(trashed)} notifications")
+
+    async def _llm_reachable(self) -> bool:
+        """Fast health check so we only try to upgrade heuristic triage when the
+        model is actually available."""
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(f"{self.ollama_host}/api/tags",
+                                       timeout=aiohttp.ClientTimeout(total=3)) as resp:
+                    return resp.status == 200
+        except Exception:
+            return False
 
     async def triage_pending(self, limit: int = 20) -> int:
+        total = 0
         pending = self.db.get_untriaged_emails(limit=limit)
-        if not pending:
-            logger.info("No emails pending triage")
-            return 0
-        logger.info(f"Triaging {len(pending)} emails...")
-        return await self.triage_batch(pending)
+        if pending:
+            logger.info(f"Triaging {len(pending)} new emails...")
+            new_batch = await self.triage_batch(pending)
+            total += len(new_batch)
+            self._emit_notifications(new_batch)   # notify for NEW mail only
+
+        # Always fix old 'LLM unavailable' placeholders — the heuristic sorts
+        # them offline; a real model refines them when it's up.
+        placeholders = self.db.get_placeholder_emails(limit=max(limit, 100))
+        if placeholders:
+            logger.info(f"Re-sorting {len(placeholders)} placeholder-triaged emails...")
+            total += len(await self.triage_batch(placeholders))
+
+        # If the model is back online, upgrade emails sorted offline by the
+        # heuristic so they get real AI summaries + scores.
+        if await self._llm_reachable():
+            stale = self.db.get_heuristic_emails(limit=limit)
+            if stale:
+                logger.info(f"LLM online — upgrading {len(stale)} heuristic-triaged emails...")
+                total += len(await self.triage_batch(stale))
+        elif not pending and not placeholders:
+            logger.info("No emails pending triage (LLM offline)")
+
+        return total

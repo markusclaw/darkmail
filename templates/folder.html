@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en" class="{{ ui_classes() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkMail — {{ folder.display }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/seamless.css">
+</head>
+<body>
+<div class="app">
+  {% include "_sidebar.html" %}
+
+  <!-- LIST -->
+  <div class="list">
+    <div class="head">
+      <div style="display:flex;align-items:center;gap:8px">
+        <h2 class="htitle" style="flex:1">{{ folder.display }}</h2>
+        {% if folder.role in ['trash','junk'] %}<button class="btn-inline" onclick="emptyFolder('{{ folder.role }}')">Empty</button>{% endif %}
+      </div>
+      <form class="search" method="get" action="/folder" onsubmit="return true">
+        <input type="hidden" name="name" value="{{ folder.name }}">
+        <span style="color:var(--muted2);font-size:13px">⌕</span>
+        <input name="search" placeholder="Search {{ folder.display }}" value="{{ search }}">
+      </form>
+    </div>
+    <div class="bulkbar" id="bulkbar" style="display:none">
+      <span id="bulk-count">0</span> selected
+      <span class="bsp"></span>
+      <button onclick="bulk('archive')">Archive</button>
+      <button onclick="bulk('delete')">Delete</button>
+      <button onclick="bulk('junk')">Junk</button>
+      <button onclick="bulk('flag')">Flag</button>
+      <button onclick="bulk('read')">Read</button>
+      <button class="clear" onclick="clearSel()">Clear</button>
+    </div>
+    <div class="rows scroll">
+      {% set avs = ['#d97757','#635bff','#2f363f','#3a8f6f','#0a66c2','#7c5cd6'] %}
+      {% if emails %}
+        {% for em in emails %}
+        <div class="row {{ '' if em.is_read else 'unread' }}" data-id="{{ em.id }}" onclick="selectEmail({{ em.id }}, this)">
+          <input type="checkbox" class="row-check" onclick="event.stopPropagation();toggleSelect({{ em.id }},this)">
+          {% if not em.is_read %}<span class="unread-dot"></span>{% endif %}
+          <div class="av" style="width:24px;height:24px;font-size:10px;background:{{ avs[em.id % 6] }}">{{ (em.from_name or em.from_addr or '?')|trim|first|upper }}</div>
+          <div class="col">
+            <div class="top">
+              <span class="snd">{{ em.from_name or em.from_addr or 'Unknown' }}</span>
+              <span class="row-star" style="{{ '' if em.is_flagged else 'display:none' }};color:#e8973a;margin-left:auto">⚑</span>
+              <span class="ts">{{ em.date[5:10] if em.date else '' }}</span>
+            </div>
+            <div class="subj">{{ em.subject or '(no subject)' }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="list-empty">Nothing in {{ folder.display }}.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- READING -->
+  <div class="read">
+    <div class="article" id="article">
+      <div class="read-empty" id="read-empty">Select an email to read it here.</div>
+      <div id="read-content" style="display:none;flex-direction:column;flex:1"></div>
+    </div>
+  </div>
+
+  {% include "_compose.html" %}
+</div>
+<script src="/static/darkmail.js"></script>
+<script>
+const FOLDER_ROLE = "{{ folder.role }}";
+const MARK_READ = {{ "true" if mark_read else "false" }};
+let currentEmail=null;
+const selectedIds=new Set();
+function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+function toggleSelect(id,cb){ if(cb.checked)selectedIds.add(id);else selectedIds.delete(id); updateBulkBar(); }
+function updateBulkBar(){ const bar=document.getElementById('bulkbar'); document.getElementById('bulk-count').textContent=selectedIds.size; bar.style.display=selectedIds.size?'flex':'none'; }
+function clearSel(){ selectedIds.clear(); document.querySelectorAll('.row-check').forEach(c=>c.checked=false); updateBulkBar(); }
+async function bulk(action){
+  if(!selectedIds.size)return;
+  const ids=[...selectedIds];
+  await fetch('/api/bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,action})});
+  if(action==='read'){ids.forEach(id=>{const r=document.querySelector('.row[data-id="'+id+'"]');if(r){r.classList.remove('unread');const d=r.querySelector('.unread-dot');if(d)d.remove();}});}
+  else if(action==='flag'){ids.forEach(id=>{const st=document.querySelector('.row[data-id="'+id+'"] .row-star');if(st)st.style.display='inline';});}
+  else{ids.forEach(id=>{const r=document.querySelector('.row[data-id="'+id+'"]');if(r)r.remove();});}
+  clearSel(); showToast(action+' · '+ids.length);
+}
+async function emptyFolder(role){
+  if(!confirm('Permanently delete everything in '+role+'?'))return;
+  await fetch('/api/folders/empty',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})});
+  showToast('Emptied'); setTimeout(()=>location.reload(),600);
+}
+
+async function selectEmail(id,rowEl){
+  document.querySelectorAll('.row').forEach(r=>r.classList.remove('sel'));
+  if(rowEl){rowEl.classList.add('sel');rowEl.classList.remove('unread');const d=rowEl.querySelector('.unread-dot');if(d)d.remove();}
+  try{
+    const r=await fetch('/api/email/'+id);
+    if(!r.ok){showToast('Could not load');return;}
+    currentEmail=await r.json();
+    renderEmail(currentEmail);
+    if(MARK_READ){fetch('/api/email/'+id+'/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({read:true})});updateUnreadBadge();}
+  }catch(e){showToast('Error: '+e.message);}
+}
+function updateUnreadBadge(){
+  const badge=document.querySelector('.navrow.active .cnt.unread');
+  if(badge){const n=parseInt(badge.textContent)-1;if(n>0)badge.textContent=n;else badge.remove();}
+}
+function renderEmail(em){
+  document.getElementById('read-empty').style.display='none';
+  const c=document.getElementById('read-content');c.style.display='flex';
+  const avs=['#d97757','#635bff','#2f363f','#3a8f6f','#0a66c2','#7c5cd6'];
+  const initials=(em.from_name||em.from_addr||'?').trim()[0].toUpperCase();
+  let attachBlock='';
+  if(em.attachments&&em.attachments.length){attachBlock='<div class="attach">'+em.attachments.map(a=>`<a class="a" href="/api/attachments/${a.id}" target="_blank">📎 ${esc(a.filename)} <span style="color:var(--faint)">${a.size_kb}kb</span></a>`).join('')+'</div>';}
+  let bodyBlock;
+  if(em.body_html && em.body_html.trim()){
+    // Render the email's HTML inside a sandboxed frame: images + CSS render,
+    // but scripts/forms are blocked. Same-origin (no scripts) lets us auto-size.
+    bodyBlock='<iframe id="mail-frame" class="mail-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>';
+  } else {
+    const paras=(em.body_text||'(no content)').split(/\n{2,}/).map(p=>`<p>${esc(p)}</p>`).join('');
+    bodyBlock='<div class="mail-body">'+paras+'</div>';
+  }
+  const delLabel = FOLDER_ROLE==='trash' ? 'Delete forever' : 'Delete';
+  c.innerHTML=`
+    <div class="toolbar">
+      <button class="g" title="Reply" onclick="composeReply()">↩</button>
+      <button class="g" title="Reply All" onclick="composeReplyAll()">↩↩</button>
+      <button class="g" title="Forward" onclick="composeForward()">⤶</button>
+      <button class="g" title="Flag" onclick="toggleFlag()" id="flag-btn" style="color:${em.is_flagged?'#e8973a':'var(--muted2)'}">⚑</button>
+      <button class="btn-inline" onclick="archiveCurrent()">Archive</button>
+      <button class="btn-inline" onclick="junkCurrent()">Junk</button>
+      <button class="btn-inline" onclick="deleteCurrent()">${delLabel}</button>
+      <button class="btn-inline" onclick="unreadCurrent()">Mark unread</button>
+      <span class="meta">${em.category?esc(em.category):FOLDER_ROLE}</span>
+    </div>
+    <div class="body-wrap">
+      <div class="email-title">${esc(em.subject)}</div>
+      <div class="sender">
+        <div class="av" style="width:38px;height:38px;font-size:14px;background:${avs[em.id%6]}">${initials}</div>
+        <div class="col"><div class="n"><b>${esc(em.from_name)}</b> <span class="e">${esc(em.from_addr)}</span></div><div class="sub">${esc(em.date)}${em.cc_addr?' · cc: '+esc(em.cc_addr):''}</div></div>
+      </div>
+      ${bodyBlock}
+      ${attachBlock}
+    </div>`;
+  if(em.body_html && em.body_html.trim()){
+    const fr=document.getElementById('mail-frame');
+    if(fr){
+      fr.onload=function(){
+        try{
+          const doc=fr.contentDocument;
+          // open external links in the system browser, not inside the frame
+          doc.querySelectorAll('a').forEach(a=>{a.target='_blank';});
+          const h=Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+          fr.style.height=(h+24)+'px';
+        }catch(e){ fr.style.height='600px'; }
+      };
+      fr.srcdoc=em.body_html;
+    }
+  }
+}
+function afterAction(msg){showToast(msg);const row=document.querySelector('.row[data-id="'+currentEmail.id+'"]');if(row)row.remove();
+  document.getElementById('read-content').style.display='none';document.getElementById('read-empty').style.display='';currentEmail=null;}
+async function archiveCurrent(){if(!currentEmail)return;await fetch('/api/email/'+currentEmail.id+'/archive',{method:'POST'});afterAction('Archived');}
+async function junkCurrent(){if(!currentEmail)return;await fetch('/api/email/'+currentEmail.id+'/junk',{method:'POST'});afterAction('Marked as junk');}
+async function deleteCurrent(){if(!currentEmail)return;await fetch('/api/email/'+currentEmail.id+'/delete',{method:'POST'});afterAction('Deleted');}
+async function unreadCurrent(){if(!currentEmail)return;await fetch('/api/email/'+currentEmail.id+'/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({read:false})});showToast('Marked unread');}
+function composeReply(){
+  if(!currentEmail)return;composeNew();
+  document.getElementById('c-to').value=currentEmail.from_addr||'';
+  document.getElementById('c-subject').value='Re: '+(currentEmail.subject||'').replace(/^Re:\s*/i,'');
+  document.getElementById('c-body').value='';setTimeout(()=>document.getElementById('c-body').focus(),50);
+}
+function composeReplyAll(){
+  if(!currentEmail)return;composeNew();
+  const myEmail=(document.querySelector('.foot .n')||{}).textContent||'';
+  const from=currentEmail.from_addr||'';
+  // recipients = original To + Cc + sender, minus me
+  let all=[]; (currentEmail.to_addr||'').split(',').forEach(x=>all.push(x.trim()));
+  (currentEmail.cc_addr||'').split(',').forEach(x=>x.trim()&&all.push(x.trim()));
+  all=all.filter(x=>x && x.toLowerCase().indexOf(myEmail.toLowerCase())<0);
+  document.getElementById('c-to').value=from;
+  const ccEl=document.getElementById('c-cc'); if(ccEl){ccEl.value=all.join(', '); if(all.length)showCcBcc();}
+  document.getElementById('c-subject').value='Re: '+(currentEmail.subject||'').replace(/^Re:\s*/i,'');
+  document.getElementById('c-body').value='';setTimeout(()=>document.getElementById('c-body').focus(),50);
+}
+async function toggleFlag(){
+  if(!currentEmail)return;
+  const nf=!currentEmail.is_flagged;
+  await fetch('/api/email/'+currentEmail.id+'/flag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flag:nf})});
+  currentEmail.is_flagged=nf;
+  const b=document.getElementById('flag-btn'); if(b)b.style.color=nf?'#e8973a':'var(--muted2)';
+  const row=document.querySelector('.row[data-id="'+currentEmail.id+'"] .row-star'); if(row)row.style.display=nf?'inline':'none';
+  showToast(nf?'Flagged':'Unflagged');
+}
+function composeForward(){
+  if(!currentEmail)return;composeNew();
+  document.getElementById('c-to').value='';
+  document.getElementById('c-subject').value='Fwd: '+(currentEmail.subject||'').replace(/^Fwd:\s*/i,'');
+  const q=(currentEmail.body_text||'').split('\n').map(l=>'> '+l).join('\n');
+  document.getElementById('c-body').value='\n\n---------- Forwarded ----------\nFrom: '+(currentEmail.from_name||'')+' <'+(currentEmail.from_addr||'')+'>\n\n'+q;
+}
+// ---- keyboard navigation (arrows move selection, Delete trashes) ----
+function _rows(){ return Array.from(document.querySelectorAll('.row')); }
+function _curIdx(){ return _rows().findIndex(r=>r.classList.contains('sel')); }
+function selectByIndex(i){
+  const rows=_rows(); if(!rows.length) return;
+  i=Math.max(0,Math.min(i,rows.length-1));
+  const row=rows[i];
+  row.scrollIntoView({block:'nearest'});
+  selectEmail(parseInt(row.dataset.id), row);
+}
+document.addEventListener('keydown',(e)=>{
+  const tag=(document.activeElement && document.activeElement.tagName) || '';
+  if(tag==='INPUT'||tag==='TEXTAREA') return;      // don't hijack typing
+  const rows=_rows(); if(!rows.length) return;
+  const idx=_curIdx();
+  if(e.key==='ArrowDown'){ e.preventDefault(); selectByIndex(idx<0?0:idx+1); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); selectByIndex(idx<0?0:idx-1); }
+  else if(e.key==='Enter'){ e.preventDefault(); if(idx<0) selectByIndex(0); }
+  else if(e.key==='Backspace'||e.key==='Delete'){
+    e.preventDefault();
+    if(!currentEmail) return;
+    const nextRow=rows[idx+1]||rows[idx-1];
+    const nextId=nextRow?nextRow.dataset.id:null;
+    deleteCurrent();
+    if(nextId) setTimeout(()=>{ const r=document.querySelector('.row[data-id="'+nextId+'"]'); if(r) selectEmail(parseInt(nextId),r); },350);
+  }
+  else if(e.key==='e'){ e.preventDefault(); if(currentEmail) archiveCurrent(); }  // e = archive (like Mail)
+});
+
+// auto-open deep-linked email
+window.addEventListener('DOMContentLoaded',()=>{
+  const openId={{ open_id or 'null' }};
+  let target=openId?document.querySelector('.row[data-id="'+openId+'"]'):null;
+  if(target)selectEmail(parseInt(target.dataset.id),target);
+});
+</script>
+</body>
+</html>

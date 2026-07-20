@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en" class="{{ ui_classes() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkMail Settings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --surface:#f4f4f1;--card:#fff;--ink:#26272c;--body:#4a4b4f;--muted:#8a8b85;--muted2:#a3a39d;
+  --hair:rgba(0,0,0,.08);--fill:rgba(0,0,0,.04);--fill2:rgba(0,0,0,.07);--accent:#26272c;
+  --font-serif:'Newsreader',ui-serif,Georgia,serif;--font-sans:-apple-system,'Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+html.theme-dark{--surface:#17181b;--card:#212327;--ink:#e9eaec;--body:#c2c4c8;--muted:#8b8e93;--muted2:#6d7075;
+  --hair:rgba(255,255,255,.10);--fill:rgba(255,255,255,.06);--fill2:rgba(255,255,255,.11);--accent:#4f7fd6;}
+html.theme-dark .codeblock{color:var(--body)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--surface);color:var(--ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased;font-size:13px}
+/* toolbar tabs like Mail */
+.tabbar{display:flex;gap:2px;justify-content:center;padding:12px 12px 10px;border-bottom:1px solid var(--hair);background:var(--surface);position:sticky;top:0;z-index:5}
+.tab{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 14px;border-radius:8px;cursor:pointer;color:var(--muted);min-width:66px}
+.tab:hover{background:var(--fill)}
+.tab.active{background:var(--fill2);color:var(--ink)}
+.tab svg{width:22px;height:22px;opacity:.8}
+.tab.active svg{opacity:1}
+.tab .t{font-size:11px}
+.wrap{max-width:560px;margin:0 auto;padding:22px 26px 40px}
+.pane{display:none}.pane.active{display:block}
+h2{font-family:var(--font-serif);font-size:19px;font-weight:600;margin:0 0 4px}
+.desc{font-size:12px;color:var(--muted2);margin:0 0 18px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--hair)}
+.field:first-of-type{border-top:none}
+.field label{font-size:13px;color:var(--body)}
+.field .ctl{flex:none}
+select,input[type=text],input[type=email],input[type=password]{background:var(--card);border:1px solid var(--hair);border-radius:7px;padding:.4rem .6rem;font-size:13px;font-family:inherit;color:var(--ink);outline:none;min-width:190px}
+input[type=text].full,input[type=email].full,input[type=password].full{width:100%}
+textarea{width:100%;background:var(--card);border:1px solid var(--hair);border-radius:8px;padding:.6rem .7rem;font-size:13px;font-family:inherit;resize:vertical;outline:none;min-height:90px}
+.stack .field{display:block}
+.stack .field label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:5px}
+.btn{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:.5rem 1.1rem;font-size:13px;font-weight:600;cursor:pointer}
+.btn:hover{background:#0f1114}
+.btn-ghost{background:var(--fill);color:var(--ink);border:none;border-radius:8px;padding:.5rem 1rem;font-size:12.5px;cursor:pointer}
+.btn-ghost:hover{background:var(--fill2)}
+.actions{display:flex;gap:8px;margin-top:14px;align-items:center}
+.result{font-size:12px;margin-top:10px;padding:8px 11px;border-radius:8px;display:none}
+.result.ok{display:block;background:#e9f6ee;color:#2f7d4f}.result.err{display:block;background:#fbe9e7;color:#b4544b}
+.acct{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--hair)}
+.acct .av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:12px;flex:none}
+.acct .col{flex:1;min-width:0}.acct .e{font-size:13px;font-weight:600}.acct .h{font-size:11.5px;color:var(--muted2)}
+.rm{font-size:11.5px;color:#b4544b;background:#fbe9e7;border:none;padding:6px 11px;border-radius:8px;cursor:pointer}
+.row2{display:flex;gap:12px}.row2>div{flex:1}
+.hint{font-size:11px;color:var(--muted2);margin-top:5px}
+.mono{font-family:ui-monospace,monospace;font-size:11.5px}
+.codeblock{background:var(--fill);border-radius:9px;padding:12px;font-family:ui-monospace,monospace;font-size:11px;line-height:1.55;white-space:pre-wrap;color:var(--body)}
+</style>
+</head>
+<body>
+<div class="tabbar">
+  <div class="tab active" data-pane="general" onclick="showTab(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 .3 1.8Z"/></svg><span class="t">General</span></div>
+  <div class="tab" data-pane="accounts" onclick="showTab(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h16v16H4z" stroke="none"/><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span class="t">Accounts</span></div>
+  <div class="tab" data-pane="signature" onclick="showTab(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17c3 0 3-8 6-8s2 6 4 6 2-4 4-4"/><path d="M3 20h18"/></svg><span class="t">Signature</span></div>
+  <div class="tab" data-pane="ai" onclick="showTab(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg><span class="t">AI</span></div>
+  <div class="tab" data-pane="people" onclick="showTab(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 6a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></svg><span class="t">People</span></div>
+  <div class="tab" data-pane="agent" onclick="showTab(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01"/></svg><span class="t">Agent</span></div>
+</div>
+
+<div class="wrap">
+  <!-- GENERAL -->
+  <div class="pane active" id="general">
+    <div class="field"><label>Check for new messages</label><div class="ctl"><select id="p-sync">
+      <option value="1">Every minute</option><option value="5">Every 5 minutes</option>
+      <option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option>
+      <option value="0">Manually</option></select></div></div>
+    <div class="field"><label>New message notifications</label><div class="ctl"><select id="p-notifscope">
+      <option value="inbox">Inbox Only</option><option value="all">All Mailboxes</option><option value="off">Off</option>
+    </select></div></div>
+    <div class="field"><label>Play sound for new mail &amp; actions</label><div class="ctl"><input type="checkbox" id="p-sound"></div></div>
+    <div class="field"><label>Unread count</label><div class="ctl"><select id="p-unread">
+      <option value="inbox">Inbox Only</option><option value="all">All Mailboxes</option></select></div></div>
+    <div class="field"><label>Mark messages read when opened</label><div class="ctl"><input type="checkbox" id="p-read"></div></div>
+    <div class="field"><label>Appearance</label><div class="ctl"><select id="p-theme"><option value="light">Light</option><option value="dark">Dark</option></select></div></div>
+    <div class="field"><label>Hide avatars</label><div class="ctl"><input type="checkbox" id="p-avatars"></div></div>
+    <div class="actions"><button class="btn" onclick="savePrefs()">Save</button></div>
+    <div class="result" id="prefs-result"></div>
+  </div>
+
+  <!-- ACCOUNTS -->
+  <div class="pane" id="accounts">
+    <h2>Email accounts</h2><p class="desc">Pull over IMAP, send over SMTP. Everything stays on this Mac.</p>
+    <div id="acct-list">
+    {% for ac in accounts %}
+      <div class="acct" data-id="{{ ac.id }}">
+        <div class="av" style="background:{{ ['#d97757','#635bff','#2f363f','#3a8f6f','#0a66c2','#7c5cd6'][loop.index0 % 6] }}">{{ ac.email[0]|upper }}</div>
+        <div class="col"><div class="e">{{ ac.email }}</div><div class="h">{{ ac.imap.host }}</div></div>
+        <button class="rm" onclick="removeAccount('{{ ac.id }}')">Remove</button>
+      </div>
+    {% else %}<p class="hint">No accounts yet.</p>{% endfor %}
+    </div>
+    <h2 style="margin-top:22px;font-size:15px">Add an account</h2>
+    <div class="stack">
+      <div class="field"><label>Provider</label><select id="provider" class="full" onchange="updateProvider()">
+        <option value="gmail">Gmail</option><option value="icloud">iCloud Mail</option>
+        <option value="outlook">Outlook / Hotmail</option><option value="yahoo">Yahoo Mail</option>
+        <option value="titan">Titan Mail</option><option value="custom">Custom IMAP/SMTP</option></select></div>
+      <div class="field"><label>Email address</label><input type="email" id="email" class="full" placeholder="you@example.com"></div>
+      <div class="field"><label>Password</label><input type="password" id="password" class="full" placeholder="Password / app password"><div class="hint" id="pw-hint"></div></div>
+      <div id="custom" style="display:none"><div class="row2">
+        <div class="field"><label>IMAP server</label><input type="text" id="imap" class="full" placeholder="imap.example.com"></div>
+        <div class="field"><label>SMTP server</label><input type="text" id="smtp" class="full" placeholder="smtp.example.com"></div></div></div>
+    </div>
+    <div class="actions"><button class="btn-ghost" onclick="testConn()">Test connection</button><button class="btn" onclick="addAccount()">Add account</button></div>
+    <div class="result" id="acct-result"></div>
+  </div>
+
+  <!-- SIGNATURE -->
+  <div class="pane" id="signature">
+    <h2>Identity &amp; signature</h2><p class="desc">Your @handle and the signature added to messages you send.</p>
+    <div class="stack">
+      <div class="field"><label>Handle</label><input type="text" id="i-handle" class="full" value="{{ identity.handle or '' }}" placeholder="yourname"></div>
+      <div class="field"><label>Display name</label><input type="text" id="i-name" class="full" value="{{ identity.display_name or '' }}" placeholder="Your Name"></div>
+      <div class="field"><label>Signature</label><textarea id="i-sig" placeholder="— Your Name">{{ identity.signature or '' }}</textarea></div>
+    </div>
+    <div class="actions"><button class="btn" onclick="saveIdentity()">Save</button></div>
+    <div class="result" id="ident-result"></div>
+  </div>
+
+  <!-- AI -->
+  <div class="pane" id="ai">
+    <h2>AI assistant</h2><p class="desc">Local Ollama model for triage &amp; drafting. Optional — mail works without it.</p>
+    <div class="stack">
+      <div class="field"><label>Ollama host</label><input type="text" id="ollama-host" class="full" value="{{ ollama.host or 'http://localhost:11434' }}" placeholder="http://localhost:11434"><div class="hint">Another machine? Use its IP, e.g. http://10.0.0.2:11434</div></div>
+      <div class="field"><label>Model</label><input type="text" id="ollama-model" class="full" value="{{ ollama.model or 'qwen2.5:14b-instruct-q4_K_M' }}"></div>
+    </div>
+    <div class="actions"><button class="btn-ghost" onclick="testAI()">Test AI</button><button class="btn" onclick="saveAI()">Save</button></div>
+    <div class="result" id="ai-result"></div>
+  </div>
+
+  <!-- PEOPLE -->
+  <div class="pane" id="people">
+    <h2>People &amp; handles</h2><p class="desc">Map @handles to email addresses to message anyone by handle.</p>
+    <div id="dir-list">
+    {% for e in directory %}
+      <div class="acct" data-handle="{{ e.handle }}"><div class="av" style="background:#3a8f6f">{{ (e.name or e.handle)[0]|upper }}</div>
+        <div class="col"><div class="e">@{{ e.handle }}</div><div class="h">{{ e.email }}</div></div>
+        <button class="rm" onclick="removeHandle('{{ e.handle }}')">Remove</button></div>
+    {% endfor %}
+    </div>
+    <div class="row2" style="margin-top:12px">
+      <div class="field stack"><label>Handle</label><input id="d-handle" class="full" placeholder="name"></div>
+      <div class="field stack"><label>Email</label><input id="d-email" class="full" placeholder="name@example.com"></div></div>
+    <div class="actions"><button class="btn-ghost" onclick="addHandle()">Add person</button></div>
+    <div class="result" id="dir-result"></div>
+  </div>
+
+  <!-- AGENT -->
+  <div class="pane" id="agent">
+    <h2>Agent access</h2><p class="desc">Let an AI agent (Markus) read &amp; manage this inbox via API/MCP.</p>
+    <div class="stack">
+      <div class="field"><label>API key</label><div style="display:flex;gap:8px;width:100%"><input type="text" id="api-key" class="full mono" value="{{ api_key }}" readonly><button class="btn-ghost" onclick="copyKey()">Copy</button></div></div>
+    </div>
+    <div class="field stack"><label>MCP config</label><div class="codeblock">{
+  "mcpServers": {
+    "darkmail": {
+      "command": "python3",
+      "args": ["~/Documents/markus-mail/darkmail_mcp.py"],
+      "env": { "DARKMAIL_API_KEY": "{{ api_key }}" }
+    }
+  }
+}</div><div class="hint">Add to the agent's MCP config, then: pip install "mcp[cli]" httpx</div></div>
+  </div>
+</div>
+
+<script>
+const PREFS = {{ prefs|tojson }};
+function showTab(el){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));el.classList.add('active');
+  document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));document.getElementById(el.dataset.pane).classList.add('active');}
+function show(el,ok,msg){el.className='result '+(ok?'ok':'err');el.textContent=msg;}
+const providers={gmail:{imap:'imap.gmail.com',smtp:'smtp.gmail.com',hint:'Use an App Password from myaccount.google.com/apppasswords'},
+ icloud:{imap:'imap.mail.me.com',smtp:'smtp.mail.me.com',hint:'Use an app-specific password from appleid.apple.com'},
+ outlook:{imap:'outlook.office365.com',smtp:'smtp.office365.com',hint:''},
+ yahoo:{imap:'imap.mail.yahoo.com',smtp:'smtp.mail.yahoo.com',hint:'Use an App Password'},
+ titan:{imap:'imap.titan.email',smtp:'smtp.titan.email',hint:''},custom:{imap:'',smtp:'',hint:''}};
+function updateProvider(){const p=document.getElementById('provider').value;document.getElementById('custom').style.display=p==='custom'?'block':'none';
+  const h=document.getElementById('pw-hint');h.textContent=providers[p].hint;}
+function hosts(){const p=document.getElementById('provider').value;if(p==='custom')return{imap:document.getElementById('imap').value.trim(),smtp:document.getElementById('smtp').value.trim()};return{imap:providers[p].imap,smtp:providers[p].smtp};}
+
+// preload general prefs
+document.getElementById('p-sync').value=String(PREFS.sync_interval_minutes);
+document.getElementById('p-notifscope').value=PREFS.notif_scope||'inbox';
+document.getElementById('p-unread').value=PREFS.unread_scope||'inbox';
+document.getElementById('p-sound').checked=!!PREFS.sound;
+document.getElementById('p-read').checked=!!PREFS.mark_read_on_open;
+document.getElementById('p-theme').value=PREFS.theme||'light';
+document.getElementById('p-avatars').checked=!!PREFS.hide_avatars;
+
+async function savePrefs(){
+  const r=await fetch('/api/settings/prefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    sync_interval_minutes:document.getElementById('p-sync').value,
+    notif_scope:document.getElementById('p-notifscope').value,
+    notifications:document.getElementById('p-notifscope').value!=='off',
+    sound:document.getElementById('p-sound').checked,
+    unread_scope:document.getElementById('p-unread').value,
+    mark_read_on_open:document.getElementById('p-read').checked,
+    theme:document.getElementById('p-theme').value,
+    hide_avatars:document.getElementById('p-avatars').checked})});
+  const ok=(await r.json()).ok;
+  show(document.getElementById('prefs-result'),ok,'Saved.');
+  if(ok)setTimeout(()=>location.reload(),400);  // re-render settings window in new theme
+}
+async function saveIdentity(){const r=await fetch('/api/settings/identity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:document.getElementById('i-handle').value,display_name:document.getElementById('i-name').value,signature:document.getElementById('i-sig').value})});show(document.getElementById('ident-result'),(await r.json()).ok,'Saved.');}
+async function testConn(){const {imap,smtp}=hosts();const r=await fetch('/api/setup/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('email').value,password:document.getElementById('password').value,imap_host:imap,smtp_host:smtp})});const d=await r.json();show(document.getElementById('acct-result'),d.ok,d.ok?`Connected — ${d.message_count} messages.`:`Failed: ${d.error}`);}
+async function addAccount(){const {imap,smtp}=hosts();const r=await fetch('/api/settings/add_account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('email').value,password:document.getElementById('password').value,imap_host:imap,smtp_host:smtp})});const d=await r.json();if(d.ok){show(document.getElementById('acct-result'),true,'Added — syncing.');setTimeout(()=>location.reload(),1000);}else show(document.getElementById('acct-result'),false,d.error);}
+async function removeAccount(id){if(!confirm('Remove this account?'))return;await fetch('/api/settings/remove_account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});const el=document.querySelector('.acct[data-id="'+id+'"]');if(el)el.remove();}
+async function testAI(){const r=await fetch('/api/setup/test_ollama',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({host:document.getElementById('ollama-host').value,model:document.getElementById('ollama-model').value})});const d=await r.json();show(document.getElementById('ai-result'),d.ok,d.ok?(d.warning||'Reachable & model available.'):'Could not reach Ollama: '+d.error);}
+async function saveAI(){const r=await fetch('/api/settings/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({host:document.getElementById('ollama-host').value,model:document.getElementById('ollama-model').value})});show(document.getElementById('ai-result'),(await r.json()).ok,'Saved.');}
+async function addHandle(){const r=await fetch('/api/settings/directory/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:document.getElementById('d-handle').value,email:document.getElementById('d-email').value})});const d=await r.json();if(d.ok){show(document.getElementById('dir-result'),true,'Added.');setTimeout(()=>location.reload(),700);}else show(document.getElementById('dir-result'),false,d.error);}
+async function removeHandle(h){await fetch('/api/settings/directory/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:h})});const el=document.querySelector('.acct[data-handle="'+h+'"]');if(el)el.remove();}
+function copyKey(){const el=document.getElementById('api-key');el.select();navigator.clipboard&&navigator.clipboard.writeText(el.value);}
+updateProvider();
+</script>
+</body>
+</html>

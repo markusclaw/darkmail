@@ -1,44 +1,110 @@
-{% extends "base.html" %}
-{% block content %}
+<!DOCTYPE html>
+<html lang="en" class="{{ ui_classes() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkMail — Auto-trashed</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/seamless.css">
+</head>
+<body>
+<div class="app">
 
-<h2 style="font-size: 1.1rem; margin-bottom: 1rem; color: var(--text-muted);">Auto-trashed emails</h2>
-<p style="font-size: 0.85rem; color: var(--text-dim); margin-bottom: 1.5rem;">
-    These emails were scored below the trash threshold by the AI. Restore any that were misclassified.
-</p>
+  {% include "_sidebar.html" %}
 
-<div class="email-list">
-    {% if emails %}
+  <!-- LIST -->
+  <div class="list">
+    <div class="head">
+      <h2 class="htitle">Auto-trashed</h2>
+      <div class="search">
+        <span style="color:var(--muted2);font-size:13px">⌕</span>
+        <input placeholder="Search trashed" oninput="filterRows(this.value)">
+      </div>
+    </div>
+    <div class="rows scroll">
+      <div style="padding:6px 8px 8px;font-size:11.5px;color:var(--muted2)">Scored below the trash threshold by the AI. Restore any that were misclassified.</div>
+      {% if emails %}
         {% for em in emails %}
-        <div class="email-row" style="cursor: default;">
-            <div>
-                {% set score = em.importance_score or 1 %}
-                <span class="importance-badge importance-low">{{ "%.0f"|format(score) }}</span>
+        <div class="row" data-id="{{ em.id }}" data-search="{{ (em.from_name or em.from_addr or '')|lower }} {{ (em.subject or '')|lower }}" onclick="selectEmail({{ em.id }}, this)">
+          <div class="av" style="width:24px;height:24px;font-size:10px;background:{{ ['#d97757','#635bff','#2f363f','#3a8f6f','#0a66c2','#7c5cd6'][em.id % 6] }}">{{ (em.from_name or em.from_addr or '?')|trim|first|upper }}</div>
+          <div class="col">
+            <div class="top">
+              <span class="snd">{{ em.from_name or em.from_addr or 'Unknown' }}</span>
+              <span class="ts">{{ em.date[5:10] if em.date else '' }}</span>
             </div>
-            <div class="email-from" title="{{ em.from_addr }}">
-                {{ em.from_name or em.from_addr or 'Unknown' }}
-            </div>
-            <div class="email-subject">
-                <span class="subject">{{ em.subject or '(no subject)' }}</span>
-                {% if em.summary %}
-                <span class="summary">{{ em.summary }}</span>
-                {% endif %}
-            </div>
-            <div>
-                {% if em.category %}
-                <span class="category-tag cat-{{ em.category }}">{{ em.category }}</span>
-                {% endif %}
-            </div>
-            <div style="text-align: right;">
-                <button class="btn btn-sm" onclick="untrashEmail({{ em.id }}, this)">Restore</button>
-            </div>
+            <div class="subj">{{ em.subject or '(no subject)' }}</div>
+            {% if em.summary %}<div class="prev">{{ em.summary }}</div>{% endif %}
+          </div>
         </div>
         {% endfor %}
-    {% else %}
-        <div class="empty-state">
-            <h3>Trash is empty</h3>
-            <p>No auto-trashed emails</p>
-        </div>
-    {% endif %}
+      {% else %}
+        <div class="list-empty">Trash is empty.<br>No auto-trashed emails.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- READING -->
+  <div class="read">
+    <div class="article" id="article">
+      <div class="read-empty" id="read-empty">{% if emails %}Select a trashed email to review it.{% else %}Nothing here — your AI hasn't trashed anything.{% endif %}</div>
+      <div id="read-content" style="display:none;flex-direction:column;flex:1"></div>
+    </div>
+  </div>
 </div>
 
-{% endblock %}
+<script src="/static/darkmail.js"></script>
+<script>
+let currentEmail=null;
+function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+function filterRows(q){q=q.toLowerCase();document.querySelectorAll('.row').forEach(r=>{r.style.display=r.dataset.search.includes(q)?'':'none';});}
+
+async function selectEmail(id,rowEl){
+  document.querySelectorAll('.row').forEach(r=>r.classList.remove('sel'));
+  if(rowEl)rowEl.classList.add('sel');
+  try{
+    const r=await fetch('/api/email/'+id);
+    if(!r.ok){showToast('Could not load');return;}
+    currentEmail=await r.json();
+    renderEmail(currentEmail);
+  }catch(e){showToast('Error: '+e.message);}
+}
+function renderEmail(em){
+  document.getElementById('read-empty').style.display='none';
+  const c=document.getElementById('read-content');c.style.display='flex';
+  const initials=(em.from_name||em.from_addr||'?').trim()[0].toUpperCase();
+  const avs=['#d97757','#635bff','#2f363f','#3a8f6f','#0a66c2','#7c5cd6'];
+  let summaryBlock='';
+  if(em.summary){summaryBlock=`<div class="summary"><h4>✦ Why it was trashed</h4><p>${esc(em.summary)}</p></div>`;}
+  let attachBlock='';
+  if(em.attachments&&em.attachments.length){attachBlock='<div class="attach">'+em.attachments.map(a=>`<div class="a">📎 ${esc(a.filename)} <span style="color:var(--faint)">${a.size_kb}kb</span></div>`).join('')+'</div>';}
+  const bodyParas=(em.body_text||'(no content)').split(/\n{2,}/).map(p=>`<p>${esc(p)}</p>`).join('');
+  c.innerHTML=`
+    <div class="toolbar">
+      <button class="btn-inline" onclick="restoreCurrent()">↩ Restore to inbox</button>
+      <span class="meta">${em.category?esc(em.category):'auto-trashed'}${em.importance_score!=null?' · '+em.importance_score.toFixed(0):''}</span>
+    </div>
+    <div class="body-wrap">
+      <div class="email-title">${esc(em.subject)}</div>
+      <div class="sender">
+        <div class="av" style="width:38px;height:38px;font-size:14px;background:${avs[em.id%6]}">${initials}</div>
+        <div class="col"><div class="n"><b>${esc(em.from_name)}</b> <span class="e">${esc(em.from_addr)}</span></div><div class="sub">${esc(em.date)}</div></div>
+        <span class="pill-trash">AUTO-TRASHED</span>
+      </div>
+      ${summaryBlock}
+      <div class="mail-body">${bodyParas}</div>
+      ${attachBlock}
+    </div>`;
+}
+async function restoreCurrent(){
+  if(!currentEmail)return;
+  await fetch('/api/untrash/'+currentEmail.id,{method:'POST'});
+  showToast('Restored to inbox');
+  const row=document.querySelector('.row[data-id="'+currentEmail.id+'"]');if(row)row.remove();
+  document.getElementById('read-content').style.display='none';
+  document.getElementById('read-empty').style.display='';
+}
+(function(){function n(){document.documentElement.classList.add('native');}if(window.pywebview)n();window.addEventListener('pywebviewready',n);})();
+</script>
+</body>
+</html>

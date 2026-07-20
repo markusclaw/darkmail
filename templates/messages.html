@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en" class="{{ ui_classes() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkMail — Messages</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/seamless.css">
+<style>
+.convo-list{width:280px;border-left:1px solid var(--hair);display:flex;flex-direction:column;flex:none}
+.convo-list .head{padding:14px 16px 10px;display:flex;align-items:center;justify-content:space-between}
+.convo-list .head h2{font-family:var(--font-serif);font-size:18px;font-weight:600;margin:0}
+.convo-list .newdm{background:var(--accent);color:#fff;border:none;border-radius:8px;width:26px;height:26px;font-size:16px;cursor:pointer}
+.crow{display:flex;gap:10px;align-items:center;padding:10px 14px;cursor:pointer;border-radius:10px;margin:0 8px 2px}
+.crow:hover{background:rgba(0,0,0,.03)}
+.crow.sel{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.crow .col{flex:1;min-width:0}
+.crow .h{font-size:13px;font-weight:600}
+.crow .last{font-size:11.5px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat{flex:1;display:flex;flex-direction:column;border-left:1px solid var(--hair);min-width:0}
+.chat .chd{padding:14px 20px;border-bottom:1px solid var(--hair2);display:flex;align-items:center;gap:10px}
+.chat .chd .h{font-size:14px;font-weight:700}
+.chat .chd .e{font-size:11.5px;color:var(--muted2)}
+.chat .stream{flex:1;overflow:auto;padding:20px 22px;display:flex;flex-direction:column;gap:8px}
+.bubble{max-width:64%;padding:9px 13px;border-radius:14px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+.bubble.them{align-self:flex-start;background:var(--fill);color:var(--body)}
+.bubble.me{align-self:flex-end;background:var(--accent);color:#fff;border-radius:14px 14px 4px 14px}
+.bubble .t{font-size:10px;opacity:.6;margin-top:3px;display:block}
+.chat .composer{border-top:1px solid var(--hair2);padding:12px 16px;display:flex;gap:9px;align-items:flex-end}
+.chat .composer textarea{flex:1;border:1px solid rgba(0,0,0,.08);border-radius:12px;padding:9px 12px;font-family:inherit;font-size:13px;resize:none;outline:none;max-height:120px;color:var(--ink);background:#fff}
+.chat .composer .send{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer}
+.chat-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted2);font-size:13px}
+</style>
+</head>
+<body>
+<div class="app">
+  {% include "_sidebar.html" %}
+
+  <div class="convo-list">
+    <div class="head"><h2>Messages</h2><button class="newdm" onclick="newDM()" title="New message">＋</button></div>
+    <div class="rows scroll">
+      {% set avs = ['#d97757','#635bff','#3a8f6f','#0a66c2','#7c5cd6','#d98324'] %}
+      {% for c in convos %}
+      <div class="crow {{ 'sel' if (active_to==(c.handle or c.email)) else '' }}"
+           data-to="{{ c.handle or c.email }}"
+           onclick="openConvo(this)"
+           data-name="{{ c.name }}" data-email="{{ c.email }}" data-handle="{{ c.handle or '' }}">
+        <div class="av" style="width:36px;height:36px;font-size:13px;background:{{ avs[loop.index0 % 6] }}">{{ (c.name or '?')[0]|upper }}</div>
+        <div class="col">
+          <div class="h">{{ ('@'+c.handle) if c.handle else c.name }}</div>
+          <div class="last">{% if c.messages %}{{ c.messages[-1].text[:40] }}{% else %}Start a conversation{% endif %}</div>
+        </div>
+      </div>
+      {% else %}
+      <div class="list-empty">No conversations yet.<br>Add people in Settings, then message them.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="chat" id="chat">
+    <div class="chat-empty" id="chat-empty">Select a conversation.</div>
+    <div id="chat-content" style="display:none;flex-direction:column;flex:1"></div>
+  </div>
+</div>
+
+<script src="/static/darkmail.js"></script>
+<script>
+const CONVOS = {{ convos|tojson }};
+function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+let activeTo=null;
+
+function openConvo(el){
+  document.querySelectorAll('.crow').forEach(r=>r.classList.remove('sel'));
+  el.classList.add('sel');
+  const to=el.dataset.to;
+  activeTo=to;
+  const c=CONVOS.find(x=>(x.handle||x.email)===to);
+  renderChat(c);
+}
+function renderChat(c){
+  if(!c)return;
+  document.getElementById('chat-empty').style.display='none';
+  const box=document.getElementById('chat-content');box.style.display='flex';
+  const bubbles=(c.messages||[]).map(m=>`<div class="bubble ${m.mine?'me':'them'}">${esc(m.text)}<span class="t">${esc((m.date||'').slice(5,16).replace('T',' '))}</span></div>`).join('') || '<div class="chat-empty" style="flex:0;padding:30px">No messages yet — say hi 👋</div>';
+  const title = c.handle ? '@'+c.handle : c.name;
+  box.innerHTML=`
+    <div class="chd"><div class="av" style="width:32px;height:32px;font-size:12px;background:#3a8f6f">${esc((c.name||'?')[0].toUpperCase())}</div>
+      <div><div class="h">${esc(title)}</div><div class="e">${esc(c.email)}</div></div></div>
+    <div class="stream" id="stream">${bubbles}</div>
+    <div class="composer">
+      <textarea id="dm-input" rows="1" placeholder="Message ${esc(title)}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendDM();}"></textarea>
+      <button class="send" onclick="sendDM()">Send</button>
+    </div>`;
+  const s=document.getElementById('stream');if(s)s.scrollTop=s.scrollHeight;
+}
+async function sendDM(){
+  const inp=document.getElementById('dm-input');const body=inp.value.trim();
+  if(!body||!activeTo)return;
+  inp.value='';
+  const stream=document.getElementById('stream');
+  if(stream){const b=document.createElement('div');b.className='bubble me';b.textContent=body;stream.appendChild(b);stream.scrollTop=stream.scrollHeight;}
+  const r=await fetch('/api/messages/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:activeTo,body})});
+  const d=await r.json();
+  if(!d.ok)showToast('⚠ '+(d.error||'send failed'));
+}
+function newDM(){
+  const h=window.prompt?prompt('Message who? (a @handle from your directory)'):'';
+  if(!h)return;
+  const key=h.replace('@','').toLowerCase();
+  const el=document.querySelector('.crow[data-to="'+key+'"]');
+  if(el){openConvo(el);}else{showToast('Add @'+key+' in Settings → People first');}
+}
+window.addEventListener('DOMContentLoaded',()=>{
+  const sel=document.querySelector('.crow.sel')||document.querySelector('.crow');
+  if(sel)openConvo(sel);
+});
+</script>
+</body>
+</html>

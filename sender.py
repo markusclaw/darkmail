@@ -18,7 +18,8 @@ class EmailSender:
     def send(self, account_id: str, to: str, subject: str,
              body_text: str = "", body_html: str = "",
              reply_to_message_id: str = None,
-             attachments: list = None) -> bool:
+             attachments: list = None, extra_headers: dict = None,
+             cc: str = "", bcc: str = ""):
 
         account = self.accounts.get(account_id)
         if not account:
@@ -34,11 +35,18 @@ class EmailSender:
         msg = MIMEMultipart("alternative")
         msg["From"] = account["email"]
         msg["To"] = to
+        if cc:
+            msg["Cc"] = cc
+        if bcc:
+            msg["Bcc"] = bcc   # smtplib.send_message routes + strips this header
         msg["Subject"] = subject
 
         if reply_to_message_id:
             msg["In-Reply-To"] = reply_to_message_id
             msg["References"] = reply_to_message_id
+
+        for hk, hv in (extra_headers or {}).items():
+            msg[hk] = hv
 
         if body_text:
             msg.attach(MIMEText(body_text, "plain"))
@@ -73,8 +81,8 @@ class EmailSender:
                     server.send_message(msg)
 
             logger.info(f"Sent from {account['email']} to {to}: {subject}")
-            return True
+            return msg  # truthy on success; lets caller append to Sent
 
         except Exception as e:
             logger.error(f"Send failed: {e}")
-            return False
+            return None

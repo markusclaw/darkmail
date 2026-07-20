@@ -6,17 +6,17 @@
     <title>DarkMail — Setup</title>
     <style>
         :root {
-            --bg: #071019;
-            --bg-card: #0d1a2a;
-            --bg-hover: #132238;
-            --text: #edf3fb;
-            --text-muted: #7a8ea3;
-            --text-dim: #4a5e73;
-            --accent: #6ab6ff;
-            --accent-dim: #2a6cb3;
-            --border: #1a2e44;
-            --success: #50fa7b;
-            --danger: #ff5555;
+            --bg: #f5f4f1;
+            --bg-card: #fdfdfc;
+            --bg-hover: #efeeea;
+            --text: #23262b;
+            --text-muted: #73787f;
+            --text-dim: #a2a7ad;
+            --accent: #23262b;
+            --accent-dim: #3d4148;
+            --border: #e6e4de;
+            --success: #2fa15c;
+            --danger: #d84a4a;
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -38,10 +38,11 @@
             margin-bottom: 2rem;
         }
         .logo h1 {
-            font-size: 2rem;
+            font-family: ui-serif, "New York", Georgia, "Times New Roman", serif;
+            font-size: 2.2rem;
             font-weight: 700;
-            color: var(--accent);
-            letter-spacing: 2px;
+            color: var(--text);
+            letter-spacing: -0.01em;
         }
         .logo .tagline {
             font-size: 0.9rem;
@@ -75,7 +76,9 @@
         .step { display: none; }
         .step.active { display: block; }
         .step h2 {
-            font-size: 1.1rem;
+            font-family: ui-serif, "New York", Georgia, "Times New Roman", serif;
+            font-size: 1.35rem;
+            font-weight: 700;
             margin-bottom: 0.5rem;
         }
         .step p {
@@ -219,33 +222,35 @@
         }
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        /* Liquid glass — active only in the native vibrancy window */
+        /* Light glass — active only in the native vibrancy window */
         html.native, html.native body { background: transparent; }
+        html.native body { padding-top: 30px; }
         html.native .setup-card {
-            background: rgba(13, 26, 42, 0.50);
+            background: rgba(253, 253, 252, 0.62);
             -webkit-backdrop-filter: blur(30px) saturate(170%);
             backdrop-filter: blur(30px) saturate(170%);
-            border-color: rgba(255, 255, 255, 0.08);
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+            border-color: rgba(35, 38, 43, 0.07);
+            box-shadow: 0 20px 60px rgba(35, 33, 26, 0.15);
         }
         html.native .form-group input,
         html.native .form-group select,
         html.native .bot-level,
         html.native .btn {
-            background: rgba(7, 16, 25, 0.45);
-            border-color: rgba(255, 255, 255, 0.08);
+            background: rgba(245, 244, 241, 0.6);
+            border-color: rgba(35, 38, 43, 0.08);
         }
         html.native .btn-primary {
-            background: rgba(42, 108, 179, 0.75);
-            border-color: rgba(106, 182, 255, 0.55);
+            background: rgba(35, 38, 43, 0.88);
+            border-color: transparent;
+            color: #fff;
         }
-        html.native .btn-primary:hover { background: rgba(106, 182, 255, 0.85); }
+        html.native .btn-primary:hover { background: rgba(15, 17, 20, 0.95); }
     </style>
 </head>
 <body>
 <div class="setup-container">
     <div class="logo">
-        <h1>DARKMAIL</h1>
+        <h1>DarkMail</h1>
         <div class="tagline">Email for humans and their bots</div>
         <div class="subtitle">Local-first. AI-powered. You own the stack.</div>
     </div>

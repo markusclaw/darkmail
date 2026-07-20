@@ -60,9 +60,23 @@ class MailDB:
                     has_attachments INTEGER DEFAULT 0,
                     size_bytes INTEGER DEFAULT 0,
                     raw_headers TEXT,
+                    cc_addr TEXT,
+                    is_read INTEGER DEFAULT 0,
+                    is_flagged INTEGER DEFAULT 0,
                     fetched_at TEXT NOT NULL,
                     FOREIGN KEY (account_id) REFERENCES accounts(id),
                     UNIQUE(account_id, uid, folder)
+                );
+
+                CREATE TABLE IF NOT EXISTS folders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_id TEXT NOT NULL,
+                    name TEXT NOT NULL,          -- IMAP folder path
+                    display TEXT,                -- friendly label
+                    role TEXT,                   -- inbox|sent|drafts|junk|trash|archive|custom
+                    sort_order INTEGER DEFAULT 100,
+                    FOREIGN KEY (account_id) REFERENCES accounts(id),
+                    UNIQUE(account_id, name)
                 );
 
                 CREATE TABLE IF NOT EXISTS attachments (
@@ -102,6 +116,29 @@ class MailDB:
                 CREATE INDEX IF NOT EXISTS idx_triage_category ON triage(category);
                 CREATE INDEX IF NOT EXISTS idx_labels_email ON labels(email_id);
             """)
+        self._migrate()
+
+    def _migrate(self):
+        """Add columns/tables that may be missing on databases created by an
+        older version (SQLite has no ADD COLUMN IF NOT EXISTS)."""
+        with self._cursor() as cur:
+            cur.execute("PRAGMA table_info(emails)")
+            cols = {r["name"] for r in cur.fetchall()}
+            if "is_read" not in cols:
+                cur.execute("ALTER TABLE emails ADD COLUMN is_read INTEGER DEFAULT 0")
+            if "is_flagged" not in cols:
+                cur.execute("ALTER TABLE emails ADD COLUMN is_flagged INTEGER DEFAULT 0")
+            if "cc_addr" not in cols:
+                cur.execute("ALTER TABLE emails ADD COLUMN cc_addr TEXT")
+            cur.execute("""CREATE TABLE IF NOT EXISTS folders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    display TEXT,
+                    role TEXT,
+                    sort_order INTEGER DEFAULT 100,
+                    UNIQUE(account_id, name)
+                )""")
 
     # --- Account operations ---
 
@@ -179,6 +216,26 @@ class MailDB:
             cur.execute(query, params)
             return [dict(r) for r in cur.fetchall()]
 
+    def get_folder_emails(self, account_id: str, folder: str, limit: int = 50,
+                          offset: int = 0, search: str = None, unread_only: bool = False):
+        q = """SELECT e.*, t.importance_score, t.category, t.summary,
+                      t.suggested_action, t.auto_trashed
+               FROM emails e LEFT JOIN triage t ON e.id = t.email_id
+               WHERE e.folder = ?"""
+        params = [folder]
+        if account_id:
+            q += " AND e.account_id = ?"; params.append(account_id)
+        if unread_only:
+            q += " AND e.is_read = 0"
+        if search:
+            q += " AND (e.subject LIKE ? OR e.from_addr LIKE ? OR e.body_text LIKE ?)"
+            params += [f"%{search}%"]*3
+        q += " ORDER BY e.date DESC LIMIT ? OFFSET ?"
+        params += [limit, offset]
+        with self._cursor() as cur:
+            cur.execute(q, params)
+            return [dict(r) for r in cur.fetchall()]
+
     def get_email(self, email_id: int):
         with self._cursor() as cur:
             cur.execute("""
@@ -214,12 +271,156 @@ class MailDB:
             cur.execute(query, params)
             return cur.fetchone()["cnt"]
 
+    # --- Folder operations ---
+
+    ROLE_ORDER = {"inbox": 0, "sent": 1, "drafts": 2, "junk": 5,
+                  "archive": 6, "trash": 7, "custom": 4}
+
+    def upsert_folder(self, account_id, name, display, role):
+        order = self.ROLE_ORDER.get(role, 100)
+        with self._cursor() as cur:
+            cur.execute("""
+                INSERT INTO folders (account_id, name, display, role, sort_order)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(account_id, name) DO UPDATE SET display=?, role=?, sort_order=?
+            """, (account_id, name, display, role, order, display, role, order))
+
+    def get_folders(self, account_id: str = None):
+        with self._cursor() as cur:
+            if account_id:
+                cur.execute("SELECT * FROM folders WHERE account_id=? ORDER BY sort_order, display", (account_id,))
+            else:
+                cur.execute("SELECT * FROM folders ORDER BY sort_order, display")
+            return [dict(r) for r in cur.fetchall()]
+
+    def get_dm_emails(self, account_id: str = None):
+        """DarkMail direct messages: emails tagged X-DarkMail-DM (in headers)
+        or with a [DM] subject, from Inbox or Sent, newest last."""
+        q = """SELECT * FROM emails
+               WHERE (LOWER(raw_headers) LIKE '%x-darkmail-dm%' OR subject LIKE '[DM]%')
+                 AND folder IN ('INBOX', %s)"""
+        # folder for Sent varies; match any sent-like folder via subquery
+        with self._cursor() as cur:
+            params = []
+            where_acct = ""
+            if account_id:
+                where_acct = " AND account_id=?"; params=[account_id]
+            cur.execute(f"""
+                SELECT * FROM emails
+                WHERE (LOWER(raw_headers) LIKE '%x-darkmail-dm%' OR subject LIKE '[DM]%')
+                {where_acct}
+                ORDER BY date ASC
+            """, params)
+            return [dict(r) for r in cur.fetchall()]
+
+    def get_folder_by_role(self, account_id: str, role: str):
+        with self._cursor() as cur:
+            cur.execute("SELECT name FROM folders WHERE account_id=? AND role=? LIMIT 1",
+                        (account_id, role))
+            r = cur.fetchone()
+            return r["name"] if r else None
+
+    def get_folder_counts(self, account_id: str = None):
+        """Return {folder_name: {"total": n, "unread": n}} across accounts."""
+        with self._cursor() as cur:
+            params = []
+            where = ""
+            if account_id:
+                where = "WHERE account_id=?"; params=[account_id]
+            cur.execute(f"""
+                SELECT folder,
+                       COUNT(*) as total,
+                       SUM(CASE WHEN is_read=0 THEN 1 ELSE 0 END) as unread
+                FROM emails {where}
+                GROUP BY folder
+            """, params)
+            return {r["folder"]: {"total": r["total"], "unread": r["unread"] or 0}
+                    for r in cur.fetchall()}
+
+    def set_flag(self, email_id: int, flag: bool = True):
+        with self._cursor() as cur:
+            cur.execute("UPDATE emails SET is_flagged=? WHERE id=?", (1 if flag else 0, email_id))
+
+    def set_flag_by_uid(self, account_id, uid, folder, flag: bool):
+        with self._cursor() as cur:
+            cur.execute("UPDATE emails SET is_flagged=? WHERE account_id=? AND uid=? AND folder=?",
+                        (1 if flag else 0, account_id, uid, folder))
+
+    def get_flagged_emails(self, account_id: str = None, limit: int = 200):
+        q = """SELECT e.*, t.importance_score, t.category, t.summary, t.auto_trashed
+               FROM emails e LEFT JOIN triage t ON e.id=t.email_id
+               WHERE e.is_flagged=1"""
+        params = []
+        if account_id:
+            q += " AND e.account_id=?"; params.append(account_id)
+        q += " ORDER BY e.date DESC LIMIT ?"; params.append(limit)
+        with self._cursor() as cur:
+            cur.execute(q, params)
+            return [dict(r) for r in cur.fetchall()]
+
+    def get_attachment(self, att_id: int):
+        with self._cursor() as cur:
+            cur.execute("SELECT * FROM attachments WHERE id=?", (att_id,))
+            r = cur.fetchone()
+            return dict(r) if r else None
+
+    def emails_in_folder(self, account_id, folder):
+        with self._cursor() as cur:
+            if account_id:
+                cur.execute("SELECT * FROM emails WHERE account_id=? AND folder=?", (account_id, folder))
+            else:
+                cur.execute("SELECT * FROM emails WHERE folder=?", (folder,))
+            return [dict(r) for r in cur.fetchall()]
+
+    def set_read_by_uid(self, account_id, uid, folder, read: bool):
+        with self._cursor() as cur:
+            cur.execute("UPDATE emails SET is_read=? WHERE account_id=? AND uid=? AND folder=?",
+                        (1 if read else 0, account_id, uid, folder))
+
+    def set_read(self, email_id: int, read: bool = True):
+        with self._cursor() as cur:
+            cur.execute("UPDATE emails SET is_read=? WHERE id=?", (1 if read else 0, email_id))
+
+    def set_email_folder(self, email_id: int, folder: str):
+        with self._cursor() as cur:
+            cur.execute("UPDATE emails SET folder=? WHERE id=?", (folder, email_id))
+
+    def delete_email_row(self, email_id: int):
+        with self._cursor() as cur:
+            cur.execute("DELETE FROM emails WHERE id=?", (email_id,))
+
+    def get_placeholder_emails(self, limit: int = 50):
+        """Emails left with the old 'LLM unavailable' placeholder (no real triage).
+        These should be re-sorted regardless of whether the LLM is up."""
+        with self._cursor() as cur:
+            cur.execute("""
+                SELECT e.* FROM emails e
+                JOIN triage t ON e.id = t.email_id
+                WHERE t.summary LIKE 'Could not analyze%'
+                ORDER BY e.date ASC
+                LIMIT ?
+            """, (limit,))
+            return [dict(r) for r in cur.fetchall()]
+
+    def get_heuristic_emails(self, limit: int = 20):
+        """Emails triaged by the offline heuristic (model_used='heuristic'),
+        ordered oldest-first so they get upgraded when the LLM returns."""
+        with self._cursor() as cur:
+            cur.execute("""
+                SELECT e.* FROM emails e
+                JOIN triage t ON e.id = t.email_id
+                WHERE t.model_used = 'heuristic'
+                ORDER BY e.date ASC
+                LIMIT ?
+            """, (limit,))
+            return [dict(r) for r in cur.fetchall()]
+
     def get_untriaged_emails(self, limit: int = 20):
         with self._cursor() as cur:
             cur.execute("""
                 SELECT e.* FROM emails e
                 LEFT JOIN triage t ON e.id = t.email_id
-                WHERE t.email_id IS NULL
+                WHERE t.email_id IS NULL AND e.folder = 'INBOX'
                 ORDER BY e.date DESC
                 LIMIT ?
             """, (limit,))

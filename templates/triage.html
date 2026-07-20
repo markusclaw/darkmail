@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" class="{{ ui_classes() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkMail — Triage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/seamless.css">
+<style>
+.home{flex:1;overflow:auto;padding:26px 34px 40px}
+.home .greet{font-family:var(--font-serif);font-size:30px;font-weight:600;letter-spacing:-.01em;margin:0 0 4px}
+.home .lede{font-size:13px;color:var(--muted2);margin:0 0 22px}
+.home .lede b{color:var(--body2);font-weight:600}
+.tstats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:26px}
+.tstat{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow-soft)}
+.tstat .label{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+.tstat .value{font-family:var(--font-serif);font-size:28px;font-weight:700;margin-top:4px}
+.sec-head{display:flex;align-items:center;gap:9px;margin:6px 2px 12px}
+.sec-head .dot{width:8px;height:8px;border-radius:50%}
+.sec-head h3{font-size:14px;font-weight:700;margin:0}
+.sec-head .n{font-size:11px;color:#fff;background:var(--faint);border-radius:999px;padding:1px 8px;font-weight:600}
+.sec-head .hint{font-size:12px;color:var(--muted2)}
+.tcard{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:9px;box-shadow:var(--shadow-soft);transition:box-shadow .12s,transform .12s}
+.tcard:hover{box-shadow:var(--shadow);transform:translateY(-1px)}
+.tcard .col{flex:1;min-width:0}
+.tcard .l1{display:flex;align-items:baseline;gap:8px}
+.tcard .who{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tcard .ts{font-size:11px;color:var(--muted2);margin-left:auto;flex:none}
+.tcard .l2{font-size:12px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tcard .reply-flag{color:#3168c7}
+.tacts{display:flex;gap:7px;flex:none}
+.tbtn{font-size:12px;font-weight:600;border:none;border-radius:8px;padding:.4rem .9rem;cursor:pointer}
+.tbtn.primary{background:var(--accent);color:#fff}
+.tbtn.primary:hover{background:#0f1114}
+.tbtn.ghost{background:var(--fill);color:var(--body2)}
+.tbtn.ghost:hover{background:var(--fill2)}
+.sec-empty{font-size:12.5px;color:var(--muted2);padding:10px 2px 20px}
+.home-section{margin-bottom:20px}
+</style>
+</head>
+<body>
+<div class="app">
+  {% include "_sidebar.html" %}
+
+  <div class="read">
+    <div class="home scroll">
+      <h1 class="greet">{{ greeting }}</h1>
+      <p class="lede">DarkMail triaged <b>{{ (needs_you|length) + (pending|length) }} emails</b> in your inbox — here's what actually needs you.</p>
+
+      <div class="tstats">
+        <div class="tstat"><div class="label">Important</div><div class="value" style="color:#d98324">{{ stats.important or 0 }}</div></div>
+        <div class="tstat"><div class="label">Pending triage</div><div class="value" style="color:#3b78c4">{{ pending|length }}</div></div>
+        <div class="tstat"><div class="label">Auto-trashed</div><div class="value" style="color:#d84a4a">{{ stats.trashed or 0 }}</div></div>
+        <div class="tstat"><div class="label">Total synced</div><div class="value">{{ total_synced }}</div></div>
+      </div>
+
+      {% set avs = ['#d97757','#635bff','#2f363f','#3a8f6f','#0a66c2','#7c5cd6'] %}
+
+      <div class="home-section">
+        <div class="sec-head">
+          <span class="dot" style="background:#e8973a"></span>
+          <h3>Needs you</h3><span class="n">{{ needs_you|length }}</span>
+          <span class="hint">AI flagged these as high-priority</span>
+        </div>
+        {% for em in needs_you %}
+        <div class="tcard" id="card-{{ em.id }}">
+          <div class="av" style="width:34px;height:34px;font-size:12px;background:{{ avs[em.id % 6] }}">{{ (em.from_name or em.from_addr or '?')|trim|first|upper }}</div>
+          <div class="col">
+            <div class="l1"><span class="who">{{ em.from_name or em.from_addr }} · {{ em.subject or '(no subject)' }}</span><span class="ts">{{ em.date[5:10] if em.date else '' }}</span></div>
+            <div class="l2">{{ em.summary or 'No summary yet' }}{% if em.suggested_action == 'reply' %} <span class="reply-flag">Reply needed.</span>{% endif %}</div>
+          </div>
+          <div class="tacts">
+            <button class="tbtn primary" onclick="openEmail({{ em.id }})">Open</button>
+            <button class="tbtn ghost" onclick="doneEmail({{ em.id }})">Done</button>
+          </div>
+        </div>
+        {% else %}
+        <div class="sec-empty">Nothing urgent right now. 🎉</div>
+        {% endfor %}
+      </div>
+
+      <div class="home-section">
+        <div class="sec-head">
+          <span class="dot" style="background:#3b78c4"></span>
+          <h3>Pending triage</h3><span class="n">{{ pending|length }}</span>
+          <span class="hint">Not sure — quickly decide</span>
+        </div>
+        {% for em in pending[:25] %}
+        <div class="tcard" id="card-{{ em.id }}">
+          <div class="av" style="width:34px;height:34px;font-size:12px;background:{{ avs[em.id % 6] }}">{{ (em.from_name or em.from_addr or '?')|trim|first|upper }}</div>
+          <div class="col">
+            <div class="l1"><span class="who">{{ em.from_name or em.from_addr }}</span><span class="ts">{{ em.date[5:10] if em.date else '' }}</span></div>
+            <div class="l2">{{ em.subject or '(no subject)' }}{% if em.summary and 'unavailable' not in em.summary %} — {{ em.summary }}{% endif %}</div>
+          </div>
+          <div class="tacts">
+            <button class="tbtn primary" onclick="openEmail({{ em.id }})">Open</button>
+            <button class="tbtn ghost" onclick="keepEmail({{ em.id }})">Keep</button>
+            <button class="tbtn ghost" onclick="trashEmail({{ em.id }})">Trash</button>
+          </div>
+        </div>
+        {% else %}
+        <div class="sec-empty">All caught up.</div>
+        {% endfor %}
+        {% if pending|length > 25 %}<div class="sec-empty">+{{ pending|length - 25 }} more in <a href="/folder?name=INBOX" style="color:var(--link)">Inbox</a></div>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% include "_compose.html" %}
+</div>
+<script src="/static/darkmail.js"></script>
+<script>
+function openEmail(id){ location.href = '/folder?name=INBOX&open=' + id; }
+async function doneEmail(id){
+  const c=document.getElementById('card-'+id); if(c)c.style.opacity=.4;
+  await fetch('/api/email/'+id+'/archive',{method:'POST'});
+  showToast('Archived'); if(c)c.remove();
+}
+async function keepEmail(id){
+  const c=document.getElementById('card-'+id);
+  await fetch('/api/email/'+id+'/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({read:true})});
+  showToast('Kept in inbox'); if(c)c.remove();
+}
+async function trashEmail(id){
+  const c=document.getElementById('card-'+id); if(c)c.style.opacity=.4;
+  await fetch('/api/trash/'+id,{method:'POST'});
+  showToast('Trashed'); if(c)c.remove();
+}
+</script>
+</body>
+</html>

@@ -18,11 +18,15 @@ a = Analysis(
     datas=[
         ('config.default.json', '.'),
         ('app.py', '.'),
+        ('notifications.py', '.'),
+        ('darkmail_mcp.py', '.'),
         ('database.py', '.'),
         ('fetcher.py', '.'),
         ('triager.py', '.'),
         ('sender.py', '.'),
+        ('mailops.py', '.'),
         ('static/*', 'static'),
+        ('assets/*', 'assets'),
         ('templates/*', 'templates'),
     ],
     hiddenimports=[
@@ -162,7 +166,7 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name='DarkMail.app',
-    icon=None,  # Add icon path here later: 'assets/darkmail.icns'
+    icon=os.path.join(base_dir, 'assets', 'darkmail.icns'),
     bundle_identifier='com.darkmatter.darkmail',
     info_plist={
         'CFBundleName': 'DarkMail',

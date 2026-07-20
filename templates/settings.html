@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en" class="{{ ui_classes() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarkMail — Settings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/seamless.css">
+<style>
+.settings-wrap{flex:1;overflow:auto;padding:26px 30px;max-width:640px}
+.settings-wrap h1{font-family:var(--font-serif);font-size:26px;font-weight:500;margin:0 0 4px}
+.settings-wrap .lede{font-size:12.5px;color:var(--muted2);margin:0 0 26px}
+.sec{background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.05);padding:18px 20px;margin-bottom:18px}
+.sec h2{font-family:var(--font-serif);font-size:17px;font-weight:600;margin:0 0 3px}
+.sec .desc{font-size:12px;color:var(--muted2);margin:0 0 16px}
+.acct{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--hair2)}
+.acct:first-of-type{border-top:none}
+.acct .col{flex:1;min-width:0}
+.acct .e{font-size:13px;font-weight:600}
+.acct .h{font-size:11.5px;color:var(--muted2)}
+.acct .rm{font-size:11.5px;color:#b4544b;background:#fbe9e7;border:none;padding:6px 12px;border-radius:8px;cursor:pointer}
+.field{margin-bottom:13px}
+.field label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:5px}
+.field input,.field select{width:100%;background:var(--fill);border:1px solid transparent;border-radius:9px;padding:.6rem .8rem;color:var(--ink);font-size:13px;font-family:inherit;outline:none}
+.field input:focus,.field select:focus{border-color:var(--muted2);background:#fff}
+.field .hint{font-size:11px;color:var(--muted2);margin-top:4px}
+.row2{display:flex;gap:12px}.row2 .field{flex:1}
+.btn-primary{background:var(--accent);color:#fff;border:none;border-radius:9px;padding:.6rem 1.2rem;font-size:12.5px;font-weight:600;cursor:pointer}
+.btn-primary:hover{background:#0f1114}
+.btn-ghost{background:var(--fill);color:var(--ink);border:none;border-radius:9px;padding:.6rem 1.1rem;font-size:12.5px;cursor:pointer}
+.btn-ghost:hover{background:var(--fill2)}
+.actions{display:flex;gap:9px;align-items:center;margin-top:4px}
+.result{font-size:12px;margin-top:11px;padding:9px 12px;border-radius:9px;display:none}
+.result.ok{display:block;background:#e9f6ee;color:#2f7d4f}
+.result.err{display:block;background:#fbe9e7;color:#b4544b}
+.empty-note{font-size:12.5px;color:var(--muted2);padding:6px 0 12px}
+</style>
+</head>
+<body>
+<div class="app">
+
+  {% include "_sidebar.html" %}
+
+  <!-- SETTINGS -->
+  <div class="read">
+    <div class="settings-wrap scroll">
+      <h1>Settings</h1>
+      <p class="lede">Connect email accounts and your local AI. Everything stays on this machine.</p>
+
+      <!-- Accounts -->
+      <div class="sec">
+        <h2>Email accounts</h2>
+        <p class="desc">DarkMail pulls mail over IMAP and sends over SMTP.</p>
+        {% if accounts %}
+          {% for ac in accounts %}
+          <div class="acct" data-id="{{ ac.id }}">
+            <div class="av" style="width:34px;height:34px;font-size:13px;background:{{ ['#d97757','#635bff','#2f363f','#3a8f6f','#0a66c2','#7c5cd6'][loop.index0 % 6] }}">{{ ac.email[0]|upper }}</div>
+            <div class="col">
+              <div class="e">{{ ac.email }}</div>
+              <div class="h">{{ ac.imap.host }}</div>
+            </div>
+            <button class="rm" onclick="removeAccount('{{ ac.id }}')">Remove</button>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-note">No accounts yet — add one below to start pulling email.</div>
+        {% endif %}
+      </div>
+
+      <!-- Identity & signature -->
+      <div class="sec">
+        <h2>Your identity</h2>
+        <p class="desc">Pick a @handle so people (and agents) can reach you, and set the signature added to your emails.</p>
+        <div class="field">
+          <label>Handle</label>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="color:var(--muted2);font-size:14px">@</span>
+            <input type="text" id="i-handle" value="{{ identity.handle or '' }}" placeholder="yourname" style="flex:1">
+          </div>
+          <div class="hint">Lowercase, no spaces. Used for DarkMail messages.</div>
+        </div>
+        <div class="field">
+          <label>Display name</label>
+          <input type="text" id="i-name" value="{{ identity.display_name or '' }}" placeholder="Your Name">
+        </div>
+        <div class="field">
+          <label>Signature</label>
+          <textarea id="i-sig" rows="4" style="width:100%;background:var(--fill);border:1px solid transparent;border-radius:9px;padding:.6rem .8rem;font-family:inherit;font-size:13px;color:var(--ink);outline:none;resize:vertical" placeholder="— Your Name&#10;Sent with DarkMail">{{ identity.signature or '' }}</textarea>
+          <div class="hint">Appended to the bottom of emails you send.</div>
+        </div>
+        <div class="actions"><button class="btn-primary" onclick="saveIdentity()">Save</button></div>
+        <div class="result" id="ident-result"></div>
+      </div>
+
+      <!-- General preferences -->
+      <div class="sec">
+        <h2>General</h2>
+        <div class="field">
+          <label>Check for new messages</label>
+          <select id="p-sync">
+            <option value="1">Every minute</option>
+            <option value="5">Every 5 minutes</option>
+            <option value="15">Every 15 minutes</option>
+            <option value="30">Every 30 minutes</option>
+            <option value="0">Manually</option>
+          </select>
+        </div>
+        <label style="display:flex;align-items:center;gap:9px;font-size:13px;margin-bottom:11px;cursor:pointer">
+          <input type="checkbox" id="p-notif" {{ 'checked' if prefs.notifications else '' }}> Show notifications for new mail &amp; actions
+        </label>
+        <label style="display:flex;align-items:center;gap:9px;font-size:13px;margin-bottom:14px;cursor:pointer">
+          <input type="checkbox" id="p-read" {{ 'checked' if prefs.mark_read_on_open else '' }}> Mark messages read when opened
+        </label>
+        <div class="actions"><button class="btn-primary" onclick="savePrefs()">Save</button></div>
+        <div class="result" id="prefs-result"></div>
+      </div>
+
+      <!-- Directory / handles -->
+      <div class="sec">
+        <h2>People &amp; handles</h2>
+        <p class="desc">Map @handles to email addresses. Message anyone here by their handle.</p>
+        <div id="dir-list">
+        {% for e in directory %}
+          <div class="acct" data-handle="{{ e.handle }}">
+            <div class="av" style="width:30px;height:30px;font-size:12px;background:#3a8f6f">{{ e.name[0]|upper if e.name else e.handle[0]|upper }}</div>
+            <div class="col"><div class="e">@{{ e.handle }}</div><div class="h">{{ e.email }}</div></div>
+            <button class="rm" onclick="removeHandle('{{ e.handle }}')">Remove</button>
+          </div>
+        {% endfor %}
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div class="field" style="flex:0 0 130px"><label>Handle</label><input id="d-handle" placeholder="name"></div>
+          <div class="field"><label>Email</label><input id="d-email" placeholder="name@example.com"></div>
+        </div>
+        <div class="actions"><button class="btn-ghost" onclick="addHandle()">Add person</button></div>
+        <div class="result" id="dir-result"></div>
+      </div>
+
+      <!-- Add account -->
+      <div class="sec">
+        <h2>Add an account</h2>
+        <p class="desc">Pick your provider, or choose Custom for a self-hosted server.</p>
+        <div class="field">
+          <label>Provider</label>
+          <select id="provider" onchange="updateProvider()">
+            <option value="gmail">Gmail</option>
+            <option value="icloud">iCloud Mail</option>
+            <option value="outlook">Outlook / Hotmail</option>
+            <option value="yahoo">Yahoo Mail</option>
+            <option value="titan">Titan Mail</option>
+            <option value="custom">Custom IMAP/SMTP</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Email address</label>
+          <input type="email" id="email" placeholder="you@example.com">
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" id="password" placeholder="Email password or app password">
+          <div class="hint" id="pw-hint">For Gmail, use an App Password from myaccount.google.com/apppasswords</div>
+        </div>
+        <div id="custom" style="display:none">
+          <div class="row2">
+            <div class="field"><label>IMAP server</label><input type="text" id="imap" placeholder="imap.example.com"></div>
+            <div class="field"><label>SMTP server</label><input type="text" id="smtp" placeholder="smtp.example.com"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn-ghost" id="test-btn" onclick="testConn()">Test connection</button>
+          <button class="btn-primary" id="add-btn" onclick="addAccount()">Add account</button>
+        </div>
+        <div class="result" id="acct-result"></div>
+      </div>
+
+      <!-- AI -->
+      <div class="sec">
+        <h2>AI assistant</h2>
+        <p class="desc">DarkMail uses a local Ollama model for triage and drafting. Optional — mail works without it.</p>
+        <div class="field">
+          <label>Ollama host</label>
+          <input type="text" id="ollama-host" value="{{ ollama.host or 'http://localhost:11434' }}" placeholder="http://localhost:11434">
+          <div class="hint">Running on another machine? Use its IP, e.g. http://10.0.0.2:11434</div>
+        </div>
+        <div class="field">
+          <label>Model</label>
+          <input type="text" id="ollama-model" value="{{ ollama.model or 'qwen2.5:14b-instruct-q4_K_M' }}" placeholder="qwen2.5:14b-instruct-q4_K_M">
+        </div>
+        <div class="actions">
+          <button class="btn-ghost" id="ai-test-btn" onclick="testAI()">Test AI</button>
+          <button class="btn-primary" id="ai-save-btn" onclick="saveAI()">Save</button>
+        </div>
+        <div class="result" id="ai-result"></div>
+      </div>
+
+      <!-- Agent access -->
+      <div class="sec">
+        <h2>Agent access (Markus)</h2>
+        <p class="desc">Let an AI agent read and manage this inbox — "hey Markus, did I get any email today?" DarkMail exposes a local API and an MCP server. Full control: read, send, reply, triage.</p>
+        <div class="field">
+          <label>API key</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="text" id="api-key" value="{{ api_key }}" readonly style="font-family:ui-monospace,monospace;font-size:12px">
+            <button class="btn-ghost" onclick="copyKey()">Copy</button>
+            <button class="btn-ghost" onclick="regenKey()">Rotate</button>
+          </div>
+          <div class="hint">Keep this secret. Anything with this key can send mail as you.</div>
+        </div>
+        <div class="field">
+          <label>Local API base</label>
+          <input type="text" value="http://127.0.0.1:8025" readonly style="font-family:ui-monospace,monospace;font-size:12px">
+        </div>
+        <div class="field">
+          <label>Connect an MCP agent</label>
+          <div style="background:var(--fill);border-radius:9px;padding:12px;font-family:ui-monospace,monospace;font-size:11.5px;line-height:1.6;white-space:pre-wrap;color:var(--body2)">{
+  "mcpServers": {
+    "darkmail": {
+      "command": "python3",
+      "args": ["~/Documents/markus-mail/darkmail_mcp.py"],
+      "env": { "DARKMAIL_API_KEY": "{{ api_key }}" }
+    }
+  }
+}</div>
+          <div class="hint">Add to your agent's MCP config, then ask it to check_inbox / get_today / send_email. Requires: pip install "mcp[cli]" httpx</div>
+        </div>
+        <div class="result" id="key-result"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="/static/darkmail.js"></script>
+<script>
+const providers={
+  gmail:{imap:'imap.gmail.com',smtp:'smtp.gmail.com',hint:'Use an App Password from myaccount.google.com/apppasswords'},
+  icloud:{imap:'imap.mail.me.com',smtp:'smtp.mail.me.com',hint:'Use an app-specific password from appleid.apple.com'},
+  outlook:{imap:'outlook.office365.com',smtp:'smtp.office365.com',hint:''},
+  yahoo:{imap:'imap.mail.yahoo.com',smtp:'smtp.mail.yahoo.com',hint:'Use an App Password from Yahoo account security'},
+  titan:{imap:'imap.titan.email',smtp:'smtp.titan.email',hint:''},
+  custom:{imap:'',smtp:'',hint:''}
+};
+function updateProvider(){
+  const p=document.getElementById('provider').value;
+  document.getElementById('custom').style.display=p==='custom'?'block':'none';
+  const h=document.getElementById('pw-hint');h.textContent=providers[p].hint;h.style.display=providers[p].hint?'block':'none';
+}
+function hosts(){
+  const p=document.getElementById('provider').value;
+  if(p==='custom')return{imap:document.getElementById('imap').value.trim(),smtp:document.getElementById('smtp').value.trim()};
+  return{imap:providers[p].imap,smtp:providers[p].smtp};
+}
+function show(el,ok,msg){el.className='result '+(ok?'ok':'err');el.textContent=msg;}
+
+async function testConn(){
+  const btn=document.getElementById('test-btn');btn.disabled=true;const old=btn.textContent;btn.textContent='Testing…';
+  const {imap,smtp}=hosts();
+  try{
+    const r=await fetch('/api/setup/test',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:document.getElementById('email').value,password:document.getElementById('password').value,imap_host:imap,smtp_host:smtp})});
+    const d=await r.json();
+    show(document.getElementById('acct-result'),d.ok,d.ok?`Connected — ${d.message_count} messages in inbox.`:`Failed: ${d.error}`);
+  }catch(e){show(document.getElementById('acct-result'),false,'Error: '+e.message);}
+  btn.disabled=false;btn.textContent=old;
+}
+async function addAccount(){
+  const btn=document.getElementById('add-btn');btn.disabled=true;const old=btn.textContent;btn.textContent='Adding…';
+  const {imap,smtp}=hosts();
+  try{
+    const r=await fetch('/api/settings/add_account',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:document.getElementById('email').value,password:document.getElementById('password').value,imap_host:imap,smtp_host:smtp})});
+    const d=await r.json();
+    if(d.ok){show(document.getElementById('acct-result'),true,'Account added — syncing now.');setTimeout(()=>location.reload(),1100);}
+    else{show(document.getElementById('acct-result'),false,'Failed: '+d.error);btn.disabled=false;btn.textContent=old;}
+  }catch(e){show(document.getElementById('acct-result'),false,'Error: '+e.message);btn.disabled=false;btn.textContent=old;}
+}
+async function removeAccount(id){
+  if(!confirm('Remove this account from DarkMail?'))return;
+  const r=await fetch('/api/settings/remove_account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  if((await r.json()).ok){const el=document.querySelector('.acct[data-id="'+id+'"]');if(el)el.remove();}
+}
+async function testAI(){
+  const btn=document.getElementById('ai-test-btn');btn.disabled=true;const old=btn.textContent;btn.textContent='Testing…';
+  try{
+    const r=await fetch('/api/setup/test_ollama',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({host:document.getElementById('ollama-host').value,model:document.getElementById('ollama-model').value})});
+    const d=await r.json();
+    show(document.getElementById('ai-result'),d.ok,d.ok?(d.warning||'Ollama reachable and model available.'):'Could not reach Ollama: '+d.error);
+  }catch(e){show(document.getElementById('ai-result'),false,'Error: '+e.message);}
+  btn.disabled=false;btn.textContent=old;
+}
+async function saveAI(){
+  const r=await fetch('/api/settings/ai',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({host:document.getElementById('ollama-host').value,model:document.getElementById('ollama-model').value})});
+  const d=await r.json();
+  show(document.getElementById('ai-result'),d.ok,d.ok?'Saved.':'Failed: '+d.error);
+}
+function copyKey(){const el=document.getElementById('api-key');el.select();navigator.clipboard&&navigator.clipboard.writeText(el.value);show(document.getElementById('key-result'),true,'Key copied.');}
+async function regenKey(){
+  if(!confirm('Rotate the API key? Agents using the old key will stop working until updated.'))return;
+  const r=await fetch('/api/settings/regenerate_key',{method:'POST',headers:{'X-API-Key':document.getElementById('api-key').value}});
+  const d=await r.json();
+  if(d.ok){document.getElementById('api-key').value=d.api_key;show(document.getElementById('key-result'),true,'New key generated. Update your agent config.');setTimeout(()=>location.reload(),1500);}
+  else{show(document.getElementById('key-result'),false,'Failed: '+(d.error||'error'));}
+}
+(function(){ // preselect sync interval
+  const sel=document.getElementById('p-sync'); if(sel) sel.value=String({{ prefs.sync_interval_minutes }});
+})();
+async function saveIdentity(){
+  const r=await fetch('/api/settings/identity',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({handle:document.getElementById('i-handle').value,display_name:document.getElementById('i-name').value,signature:document.getElementById('i-sig').value})});
+  const d=await r.json();show(document.getElementById('ident-result'),d.ok,d.ok?'Saved.':'Failed');
+}
+async function savePrefs(){
+  const r=await fetch('/api/settings/prefs',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({sync_interval_minutes:document.getElementById('p-sync').value,notifications:document.getElementById('p-notif').checked,mark_read_on_open:document.getElementById('p-read').checked})});
+  const d=await r.json();show(document.getElementById('prefs-result'),d.ok,d.ok?'Saved.':'Failed');
+}
+async function addHandle(){
+  const handle=document.getElementById('d-handle').value,email=document.getElementById('d-email').value;
+  const r=await fetch('/api/settings/directory/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle,email})});
+  const d=await r.json();
+  if(d.ok){show(document.getElementById('dir-result'),true,'Added.');setTimeout(()=>location.reload(),600);}
+  else{show(document.getElementById('dir-result'),false,d.error||'Failed');}
+}
+async function removeHandle(h){
+  await fetch('/api/settings/directory/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({handle:h})});
+  const el=document.querySelector('.acct[data-handle="'+h+'"]');if(el)el.remove();
+}
+updateProvider();
+(function(){function n(){document.documentElement.classList.add('native');}if(window.pywebview)n();window.addEventListener('pywebviewready',n);})();
+</script>
+</body>
+</html>
